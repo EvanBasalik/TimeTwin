@@ -1,4 +1,5 @@
 using TimeTwin.Core.Settings;
+using TimeTwin.Core.Zones;
 
 namespace TimeTwin.Core.Tests;
 
@@ -46,6 +47,23 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void PartialFile_KeepsDefaultsForMissingAndNullValues()
+    {
+        var settings = SettingsStore.Deserialize(
+            """{ "allowlist": ["Notepad.exe"], "hotkeys": { "convert": "Ctrl+Alt+K" }, "abbreviations": null, "DiagnosticLogs": true }""");
+
+        Assert.Equal(["Notepad.exe"], settings.Allowlist);
+        Assert.Equal("Ctrl+Alt+K", settings.Hotkeys.Convert);
+        Assert.Equal("Ctrl+Alt+Shift+V", settings.Hotkeys.CustomPaste);
+        Assert.Empty(settings.Abbreviations);
+        Assert.True(settings.DiagnosticLogs);
+        Assert.True(settings.InlinePasteEnabled);
+        Assert.True(settings.StartWithWindows);
+        Assert.Equal("Brackets", settings.DefaultTemplate);
+        Assert.Same(ZoneTable.Default, settings.BuildZoneTable());
+    }
+
+    [Fact]
     public void Invalid_IsBackedUp()
     {
         Directory.CreateDirectory(_dir);
@@ -62,4 +80,15 @@ public sealed class SettingsTests : IDisposable
     [Fact]
     public void Allowlist_IgnoresCase() =>
         Assert.True(new AppSettings().IsAllowlisted("outlook.exe"));
+
+    [Fact]
+    public void Defaults_MatchTheSpec()
+    {
+        var settings = new AppSettings();
+
+        Assert.Equal(["WINWORD.EXE", "ms-teams.exe", "OUTLOOK.EXE", "olk.exe", "ONENOTE.EXE"], settings.Allowlist);
+        Assert.Equal("Ctrl+Alt+Shift+V", settings.Hotkeys.CustomPaste);
+        Assert.Equal("Ctrl+Alt+Shift+R", settings.Hotkeys.RawPaste);
+        Assert.Equal("Ctrl+Alt+Shift+T", settings.Hotkeys.Convert);
+    }
 }

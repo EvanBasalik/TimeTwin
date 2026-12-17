@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using TimeTwin.Core.Parsing;
 using TimeTwin.Core.Zones;
@@ -7,11 +8,11 @@ namespace TimeTwin.Core.Settings;
 
 public sealed record HotkeySettings
 {
-    public string CustomPaste { get; init; } = "Ctrl+Alt+V";
+    public string CustomPaste { get; init; } = "Ctrl+Alt+Shift+V";
 
-    public string RawPaste { get; init; } = "Ctrl+Alt+Shift+V";
+    public string RawPaste { get; init; } = "Ctrl+Alt+Shift+R";
 
-    public string Convert { get; init; } = "Ctrl+Alt+U";
+    public string Convert { get; init; } = "Ctrl+Alt+Shift+T";
 }
 
 public sealed record TemplateSetting(string Name, string Pattern);
@@ -25,9 +26,7 @@ public sealed record AppSettings
 
     public static IReadOnlyList<string> DefaultAllowlist { get; } =
     [
-        "OUTLOOK.EXE", "olk.exe", "WINWORD.EXE", "ms-teams.exe", "Teams.exe", "ONENOTE.EXE",
-        "POWERPNT.EXE", "EXCEL.EXE", "msedge.exe", "chrome.exe", "firefox.exe", "notepad.exe",
-        "Code.exe", "slack.exe",
+        "WINWORD.EXE", "ms-teams.exe", "OUTLOOK.EXE", "olk.exe", "ONENOTE.EXE",
     ];
 
     public int Version { get; init; } = CurrentVersion;
@@ -111,10 +110,43 @@ public sealed class SettingsStore(string path)
     public static string Serialize(AppSettings settings) =>
         JsonSerializer.Serialize(settings, SettingsJsonContext.Default.AppSettings);
 
-    /// <summary>Reads settings from JSON. Throws <see cref="JsonException"/> if the JSON is not valid.</summary>
-    public static AppSettings Deserialize(string json) =>
-        JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings)
-        ?? throw new JsonException("The settings file is empty.");
+    /// <summary>
+    /// Reads settings from JSON. Throws <see cref="JsonException"/> if the JSON is not valid.
+    /// A missing or null value keeps its default, so a partial file is valid.
+    /// </summary>
+    public static AppSettings Deserialize(string json)
+    {
+        // The source generator sets init properties like constructor arguments, so a missing
+        // property would get null or false. Merge the file over the defaults to prevent this.
+        var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+        var file = JsonNode.Parse(json, documentOptions: options) as JsonObject
+            ?? throw new JsonException("The settings file must hold a JSON object.");
+        var merged = JsonNode.Parse(Serialize(new AppSettings()))!.AsObject();
+        Merge(merged, file);
+        return merged.Deserialize(SettingsJsonContext.Default.AppSettings)
+            ?? throw new JsonException("The settings file is empty.");
+    }
+
+    private static void Merge(JsonObject target, JsonObject source)
+    {
+        foreach (var (name, value) in source)
+        {
+            if (value is null)
+            {
+                continue;
+            }
+
+            var key = target.Select(p => p.Key).FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)) ?? name;
+            if (value is JsonObject child && target[key] is JsonObject existing)
+            {
+                Merge(existing, child);
+            }
+            else
+            {
+                target[key] = value.DeepClone();
+            }
+        }
+    }
 
     public SettingsLoadResult Load()
     {
