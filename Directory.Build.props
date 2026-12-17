@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <Authors>Evan Basalik</Authors>
+    <Product>TimeTwin</Product>
+    <Copyright>Copyright (c) Evan Basalik</Copyright>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

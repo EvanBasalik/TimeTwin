@@ -1,0 +1,293 @@
+using TimeTwin.Core.Services;
+using TimeTwin.Core.Text;
+
+namespace TimeTwin.Core.Typing;
+
+/// <summary>
+/// Typed-time detection (spec section 3.1). The keyboard hook calls <see cref="OnKey"/> for each key that
+/// the app did not send itself. The method returns fast and never waits for I/O.
+/// </summary>
+public sealed class TypedTimeController
+{
+    public static readonly TimeSpan DefaultCheckBudget = TimeSpan.FromMilliseconds(150);
+
+    private readonly Func<TimeTwinEngine> _engine;
+    private readonly Func<ConversionOptions> _options;
+    private readonly IFeatureState _features;
+    private readonly IForegroundApp _foreground;
+    private readonly ICursorTextReader _reader;
+    private readonly ITextInserter _inserter;
+    private readonly IInputSender _sender;
+    private readonly IDiagnostics _diagnostics;
+    private readonly IChangeFeedback _feedback;
+    private readonly Lock _gate = new();
+    private readonly TypingBuffer _buffer = new();
+    private readonly List<KeyStroke> _held = [];
+    private bool _pending;
+
+    public TypedTimeController(
+        Func<TimeTwinEngine> engine,
+        Func<ConversionOptions> options,
+        IFeatureState features,
+        IForegroundApp foreground,
+        ICursorTextReader reader,
+        ITextInserter inserter,
+        IInputSender sender,
+        IDiagnostics? diagnostics = null,
+        IChangeFeedback? feedback = null)
+    {
+        _engine = engine;
+        _options = options;
+        _features = features;
+        _foreground = foreground;
+        _reader = reader;
+        _inserter = inserter;
+        _sender = sender;
+        _diagnostics = diagnostics ?? NullDiagnostics.Instance;
+        _feedback = feedback ?? NullChangeFeedback.Instance;
+    }
+
+    public TimeSpan CheckBudget { get; init; } = DefaultCheckBudget;
+
+    /// <summary>The task of the last check. Tests wait on it.</summary>
+    public Task LastCheck { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The buffer text. For tests only.</summary>
+    internal string BufferText
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _buffer.Text;
+            }
+        }
+    }
+
+    /// <summary>Clears the buffer. Call on a mouse click or a focus change.</summary>
+    public void Reset()
+    {
+        lock (_gate)
+        {
+            _buffer.Clear();
+        }
+    }
+
+    /// <summary>Handles one key event. Returns true to block the key.</summary>
+    public bool OnKey(KeyStroke key)
+    {
+        lock (_gate)
+        {
+            if (_pending)
+            {
+                if (key.Kind == KeyKind.Modifier)
+                {
+                    return false;
+                }
+
+                // Hold the key until the check ends, so the typed order stays correct.
+                _held.Add(key);
+                return true;
+            }
+
+            if (_features.IsPaused || !_features.TypedDetectionEnabled)
+            {
+                _buffer.Clear();
+                return false;
+            }
+
+            if (key.IsKeyUp)
+            {
+                return false;
+            }
+
+            switch (key.Kind)
+            {
+                case KeyKind.Character:
+                    _buffer.Append(key.Character);
+                    return false;
+                case KeyKind.Backspace:
+                    _buffer.Backspace();
+                    return false;
+                case KeyKind.Modifier:
+                    return false;
+                case KeyKind.Navigation:
+                case KeyKind.Other:
+                    _buffer.Clear();
+                    return false;
+                case KeyKind.Trigger:
+                    return OnTrigger(key);
+                default:
+                    return false;
+            }
+        }
+    }
+
+    private bool OnTrigger(KeyStroke trigger)
+    {
+        var text = _buffer.Text;
+        if (!Parsing.TimeParser.MightEndWithTimeAndZone(text) || !_features.IsAllowlisted(_foreground.ProcessName))
+        {
+            _buffer.Append(trigger.Character);
+            return false;
+        }
+
+        _pending = true;
+        _held.Clear();
+        LastCheck = Task.Run(() => CompleteAsync(text, trigger));
+        return true;
+    }
+
+    private async Task CompleteAsync(string bufferText, KeyStroke trigger)
+    {
+        string? suffix = null;
+        try
+        {
+            using var cts = new CancellationTokenSource(CheckBudget);
+            var check = CheckAsync(bufferText, cts.Token);
+            var winner = await Task.WhenAny(check, Task.Delay(CheckBudget, CancellationToken.None)).ConfigureAwait(false);
+            if (winner == check && check.IsCompletedSuccessfully)
+            {
+                suffix = check.Result;
+            }
+            else
+            {
+                _diagnostics.Event("Typed-time check took too long. The trigger key goes through unchanged.");
+                ObserveLate(check);
+            }
+
+            if (suffix is not null)
+            {
+                await _inserter.InsertAsync(suffix).ConfigureAwait(false);
+                _feedback.Changed("Added UTC time");
+            }
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Error("Typed-time check failed.", ex);
+            suffix = null;
+        }
+        finally
+        {
+            await ReleaseAsync(trigger, inserted: suffix is not null).ConfigureAwait(false);
+        }
+    }
+
+    private async Task ReleaseAsync(KeyStroke trigger, bool inserted)
+    {
+        List<KeyStroke> toSend = [trigger];
+        while (true)
+        {
+            try
+            {
+                await _sender.ReplayAsync(toSend).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.Error("Could not send held keys.", ex);
+            }
+
+            lock (_gate)
+            {
+                if (toSend.Count > 0 && toSend[0].Equals(trigger))
+                {
+                    if (inserted)
+                    {
+                        _buffer.Clear();
+                    }
+
+                    _buffer.Append(trigger.Character);
+                    toSend.RemoveAt(0);
+                }
+
+                foreach (var key in toSend)
+                {
+                    ApplyToBuffer(key);
+                }
+
+                if (_held.Count == 0)
+                {
+                    _pending = false;
+                    return;
+                }
+
+                toSend = [.. _held];
+                _held.Clear();
+            }
+        }
+    }
+
+    private void ApplyToBuffer(KeyStroke key)
+    {
+        if (key.IsKeyUp)
+        {
+            return;
+        }
+
+        switch (key.Kind)
+        {
+            case KeyKind.Character:
+            case KeyKind.Trigger:
+                _buffer.Append(key.Character);
+                break;
+            case KeyKind.Backspace:
+                _buffer.Backspace();
+                break;
+            case KeyKind.Navigation:
+            case KeyKind.Other:
+                _buffer.Clear();
+                break;
+        }
+    }
+
+    private async Task<string?> CheckAsync(string bufferText, CancellationToken cancellationToken)
+    {
+        var engine = _engine();
+        var options = _options();
+
+        CursorText? cursor = null;
+        try
+        {
+            cursor = await _reader.ReadAsync(TypingBuffer.Capacity * 2, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Error("UI Automation read failed. The buffer text is used.", ex);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (cursor is not null)
+        {
+            // UI Automation confirms the match and can see more context, for example a day name.
+            var confirmed = FindAtEnd(engine, cursor.Before, options);
+            if (confirmed is null)
+            {
+                return null;
+            }
+
+            var probe = cursor.Before + cursor.After;
+            return UtcPresence.FollowsMatch(probe, cursor.Before.Length) ? null : confirmed.Text;
+        }
+
+        return FindAtEnd(engine, bufferText, options)?.Text;
+    }
+
+    /// <summary>Finds the insertion for a match that ends exactly at the end of the text.</summary>
+    public static Insertion? FindAtEnd(TimeTwinEngine engine, string text, ConversionOptions options)
+    {
+        var insertions = engine.FindInsertions(text, options);
+        return insertions.Count > 0 && insertions[^1].Index == text.Length ? insertions[^1] : null;
+    }
+
+    private void ObserveLate(Task task) =>
+        task.ContinueWith(
+            t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+}
