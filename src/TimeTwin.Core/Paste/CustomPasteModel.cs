@@ -17,7 +17,7 @@ public sealed class CustomPasteModel
     private readonly ConversionOptions _options;
     private readonly IClock _clock;
     private ResolvedTime? _detected;
-    private (DateOnly Date, ClockTime Time, string ZoneId) _initial;
+    private (DateOnly Date, ClockTime Time, string ZoneId, AmbiguousTimeChoice Instance) _initial;
 
     public CustomPasteModel(TimeTwinEngine engine, ConversionOptions options, string homeZoneId, IClock clock)
     {
@@ -27,6 +27,7 @@ public sealed class CustomPasteModel
         HomeZoneId = homeZoneId;
         Template = options.Template;
         SourceZoneId = homeZoneId;
+        Instance = options.Resolver.AmbiguousTime;
         Load(null);
     }
 
@@ -50,8 +51,16 @@ public sealed class CustomPasteModel
 
     public OutputTemplate Template { get; set; }
 
-    /// <summary>True if the user changed the date, the time, or the zone of the detected time.</summary>
-    public bool IsEdited => Match is null || (Date, Time, SourceZoneId) != _initial;
+    /// <summary>The instance of a repeated hour at the end of DST (spec section 5).</summary>
+    public AmbiguousTimeChoice Instance { get; set; }
+
+    /// <summary>True if the date and time fall in the repeated hour at the end of DST in the source zone.</summary>
+    public bool IsAmbiguous =>
+        _engine.Zones.FindZone(SourceZoneId) is { } zone &&
+        zone.IsAmbiguousTime(Date.ToDateTime(new TimeOnly(Time.Hour, Time.Minute), DateTimeKind.Unspecified));
+
+    /// <summary>True if the user changed the date, the time, the zone, or the instance of the detected time.</summary>
+    public bool IsEdited => Match is null || (Date, Time, SourceZoneId, Instance) != _initial;
 
     /// <summary>Sets the source text and detects the first time in it.</summary>
     public void Load(string? text)
@@ -71,7 +80,7 @@ public sealed class CustomPasteModel
                 Date = resolved.SourceDate;
                 Time = match.Start;
                 SourceZoneId = zoneId;
-                _initial = (Date, Time, SourceZoneId);
+                _initial = (Date, Time, SourceZoneId, Instance);
                 return;
             }
         }
@@ -81,7 +90,7 @@ public sealed class CustomPasteModel
         Date = DateOnly.FromDateTime(now.DateTime);
         Time = new ClockTime(now.Hour, now.Minute);
         SourceZoneId = HomeZoneId;
-        _initial = (Date, Time, SourceZoneId);
+        _initial = (Date, Time, SourceZoneId, Instance);
     }
 
     /// <summary>Gets the instant of the current fields, or null if the time does not exist in the zone.</summary>
@@ -94,12 +103,35 @@ public sealed class CustomPasteModel
 
         var zone = _engine.Zones.FindZone(SourceZoneId);
         if (zone is null ||
-            !TimeResolver.TryToInstant(Date, Time, zone, null, _options.Resolver.AmbiguousTime, out var start))
+            !TimeResolver.TryToInstant(Date, Time, zone, null, Instance, out var start))
         {
             return null;
         }
 
         return new ResolvedTime(ResolveStatus.Ok, Date, start.ToUniversalTime(), null, start);
+    }
+
+    /// <summary>
+    /// Gets a label for each instance of the repeated hour, for example <c>1:30 AM EDT (05:30 UTC)</c>.
+    /// Returns an empty list if the time is not in the repeated hour.
+    /// </summary>
+    public IReadOnlyList<string> InstanceLabels()
+    {
+        var zone = _engine.Zones.FindZone(SourceZoneId);
+        if (zone is null || !IsAmbiguous)
+        {
+            return [];
+        }
+
+        return [InstanceLabel(zone, AmbiguousTimeChoice.First), InstanceLabel(zone, AmbiguousTimeChoice.Second)];
+    }
+
+    private string InstanceLabel(TimeZoneInfo zone, AmbiguousTimeChoice choice)
+    {
+        TimeResolver.TryToInstant(Date, Time, zone, null, choice, out var instant);
+        var label = _engine.Zones.LabelFor(SourceZoneId, instant.ToUniversalTime());
+        var utc = instant.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return $"{instant.ToString("h:mm tt", CultureInfo.InvariantCulture)} {label} ({utc} UTC)";
     }
 
     /// <summary>Gets the final text, or null if the fields do not give a valid time.</summary>

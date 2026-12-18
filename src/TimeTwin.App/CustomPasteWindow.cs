@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using TimeTwin.Core.Conversion;
 using TimeTwin.Core.Formatting;
 using TimeTwin.Core.Parsing;
 using TimeTwin.Core.Paste;
@@ -28,6 +29,8 @@ internal sealed class CustomPasteWindow : Window
     private readonly WrapPanel _targets = new() { Orientation = Orientation.Horizontal };
     private readonly ComboBox _addZone = new() { MinWidth = 320, MaxDropDownHeight = 320, PlaceholderText = "Select a zone" };
     private readonly ComboBox _template = new() { MinWidth = 220 };
+    private readonly ComboBox _instance = new() { MinWidth = 320 };
+    private readonly Control _instanceField;
     private readonly TextBlock _preview = Ui.Status();
     private readonly TextBlock _error = Ui.Status(AutomationLiveSetting.Assertive);
     private readonly Button _insert;
@@ -68,6 +71,11 @@ internal sealed class CustomPasteWindow : Window
         cancel.IsCancel = true;
         var saveTargets = Ui.Button("Save targets as default", SaveTargets);
         var add = Ui.Button("Add zone", AddZone);
+        _instanceField = Ui.Field(
+            "Repeated hour",
+            _instance,
+            "The clocks move back at this time, so this time occurs two times. Select the correct one.");
+        _instanceField.IsVisible = false;
 
         FillFields();
         FillTargets();
@@ -93,6 +101,7 @@ internal sealed class CustomPasteWindow : Window
                     },
                 },
                 Ui.Field("Source time zone", _zone),
+                _instanceField,
                 Ui.Heading("Target time zones"),
                 new TextBlock { Text = "UTC is always on.", TextWrapping = TextWrapping.Wrap },
                 _targets,
@@ -134,6 +143,14 @@ internal sealed class CustomPasteWindow : Window
         _time.TextChanged += (_, _) => OnFieldChanged();
         _zone.SelectionChanged += (_, _) => OnFieldChanged();
         _template.SelectionChanged += (_, _) => OnFieldChanged();
+        _instance.SelectionChanged += (_, _) =>
+        {
+            if (!_loading && _instance.SelectedIndex >= 0)
+            {
+                _model.Instance = _instance.SelectedIndex == 1 ? AmbiguousTimeChoice.Second : AmbiguousTimeChoice.First;
+                UpdatePreview();
+            }
+        };
 
         Opened += (_, _) =>
         {
@@ -280,6 +297,7 @@ internal sealed class CustomPasteWindow : Window
         _model.SourceZoneId = zone.Id;
         _model.TargetZones = _targetBoxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag!).ToArray();
         _model.Template = OutputTemplate.Find(_template.SelectedItem as string, _templates);
+        UpdateInstance();
 
         var text = _model.Preview();
         if (text is null)
@@ -290,6 +308,22 @@ internal sealed class CustomPasteWindow : Window
 
         _preview.Text = text;
         _insert.IsEnabled = true;
+    }
+
+    private void UpdateInstance()
+    {
+        var labels = _model.InstanceLabels();
+        _instanceField.IsVisible = labels.Count > 0;
+        if (labels.Count == 0)
+        {
+            return;
+        }
+
+        var wasLoading = _loading;
+        _loading = true;
+        _instance.ItemsSource = labels;
+        _instance.SelectedIndex = _model.Instance == AmbiguousTimeChoice.Second ? 1 : 0;
+        _loading = wasLoading;
     }
 
     private void ShowError(string message)

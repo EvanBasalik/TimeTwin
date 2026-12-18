@@ -1,3 +1,4 @@
+using TimeTwin.Core.Conversion;
 using TimeTwin.Core.Formatting;
 using TimeTwin.Core.Parsing;
 using TimeTwin.Core.Paste;
@@ -80,6 +81,32 @@ public class CustomPasteModelTests
         model.Time = new ClockTime(2, 30);
 
         Assert.Null(model.Preview());
+    }
+
+    [Fact]
+    public void RepeatedHourLetsTheUserPickTheSecondInstance()
+    {
+        var model = Create();
+        model.Load("Call Nov 1 1:30 AM ET");
+
+        Assert.True(model.IsAmbiguous);
+        Assert.Equal(["1:30 AM EDT (05:30 UTC)", "1:30 AM EST (06:30 UTC)"], model.InstanceLabels());
+        Assert.Equal("Call Nov 1 1:30 AM ET (05:30 UTC)", model.Preview());
+
+        model.Instance = AmbiguousTimeChoice.Second;
+
+        Assert.True(model.IsEdited);
+        Assert.Equal("Call Sun Nov 1, 1:30 AM EST (06:30 UTC)", model.Preview());
+    }
+
+    [Fact]
+    public void NormalTimeHasNoInstanceChoice()
+    {
+        var model = Create();
+        model.Load("2:30 PM ET");
+
+        Assert.False(model.IsAmbiguous);
+        Assert.Empty(model.InstanceLabels());
     }
 
     [Fact]
