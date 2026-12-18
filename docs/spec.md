@@ -250,8 +250,11 @@ Target: Web Content Accessibility Guidelines (WCAG) 2.2, level AA, for all windo
 - Keep the logo source as an SVG file in the repository.
 - Export a multi-size ICO file: 16, 20, 24, 32, 40, 48, 64, and 256 pixels.
 - Make tray-icon variants for the light theme, the dark theme, and high-contrast themes.
-- Make tray-icon variants for the active, paused, and error states.
+- The light and dark tray icons use the color logo. The dark variant uses a lighter blue for the back clock.
+- The high-contrast tray icons use a single-color glyph with a black halo.
+- Make tray-icon variants for the active, paused, and error states. A badge on the logo shows the paused and error states.
 - The icon must be clear at 16 pixels and at 200% display scaling.
+- The installer shows a splash image (`assets/installer/splash.png`) and adds one Start menu shortcut. It adds no desktop shortcut.
 
 ## 16. Privacy and security
 

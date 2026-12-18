@@ -113,17 +113,17 @@ internal sealed class SettingsWindow : Window
             },
         };
 
-        Content = Ui.Scroll(body, 900);
+        // Limit the height before the window shows, so that Windows centers the final size.
+        var scroll = Ui.Scroll(body, 900);
+        scroll.MaxHeight = Math.Min(900, Ui.MaxContentHeight(this));
+        Content = scroll;
         Load(host.Settings);
         _autostart.IsChecked = Autostart.IsEnabled();
 
         Opened += (_, _) =>
         {
-            if (Content is ScrollViewer scroll)
-            {
-                scroll.MaxHeight = Ui.MaxContentHeight(this);
-            }
-
+            scroll.MaxHeight = Math.Min(900, Ui.MaxContentHeight(this));
+            Ui.PlaceAfterLayout(this, () => Ui.CenterOnScreen(this));
             _homeZone.Focus();
         };
     }

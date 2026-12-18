@@ -102,10 +102,28 @@ internal static class Ui
     public static void PlaceAfterLayout(Window window, Action place) =>
         Avalonia.Threading.Dispatcher.UIThread.Post(place, Avalonia.Threading.DispatcherPriority.Background);
 
+    /// <summary>Centers a window in the working area of its screen. The title bar always stays on the screen.</summary>
+    public static void CenterOnScreen(Window window)
+    {
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
+        if (screen is null)
+        {
+            return;
+        }
+
+        var area = screen.WorkingArea;
+        var size = window.FrameSize ?? window.ClientSize;
+        var width = (int)Math.Ceiling(size.Width * screen.Scaling);
+        var height = (int)Math.Ceiling(size.Height * screen.Scaling);
+        var x = Math.Max(area.X, area.X + ((area.Width - width) / 2));
+        var y = Math.Max(area.Y, area.Y + ((area.Height - height) / 2));
+        window.Position = new PixelPoint(x, y);
+    }
+
     /// <summary>The usable height for a window, in device-independent units.</summary>
     public static double MaxContentHeight(Window window)
     {
-        var screen = window.Screens.Primary;
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
         return screen is null ? 800 : (screen.WorkingArea.Height / screen.Scaling) - 120;
     }
 }

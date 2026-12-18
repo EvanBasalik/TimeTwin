@@ -102,6 +102,8 @@ jobs:
             '--packTitle', 'TimeTwin',
             '--packAuthors', 'Evan Basalik',
             '--icon', 'src/TimeTwin.App/Assets/TimeTwin.ico',
+            '--splashImage', 'assets/installer/splash.png',
+            '--shortcuts', 'StartMenuRoot',
             '--runtime', '${{ matrix.rid }}',
             '--channel', '${{ matrix.rid }}'
           )

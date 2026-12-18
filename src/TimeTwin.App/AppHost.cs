@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
@@ -138,6 +139,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
 
         CreateTray();
         RegisterHotkeys();
+        WarmSettingsWindow();
         _updates.Start(() => _settings.UpdateCheckEnabled, OnUpdateAvailable);
 
         if (load.Status == SettingsLoadStatus.InvalidBackedUp)
@@ -489,6 +491,37 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         _customPasteWindow.Closed += (_, _) => _customPasteWindow = null;
         _customPasteWindow.Show();
         _customPasteWindow.Activate();
+    }
+
+    /// <summary>
+    /// The first settings window costs about one second: the time-zone list and the first use of each
+    /// control template. Do that work while the app is idle after startup, so that the first open is fast.
+    /// </summary>
+    private void WarmSettingsWindow()
+    {
+        _ = Task.Run(() => ZoneCatalog.Zones);
+        DispatcherTimer.RunOnce(
+            () =>
+            {
+                if (_settingsWindow is not null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    var window = new SettingsWindow(this);
+                    window.Measure(Size.Infinity);
+                    window.Arrange(new Rect(window.DesiredSize));
+                    window.Close();
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics.Error("The settings window warm-up failed.", ex);
+                }
+            },
+            TimeSpan.FromSeconds(3),
+            DispatcherPriority.Background);
     }
 
     public void ShowSettings()
