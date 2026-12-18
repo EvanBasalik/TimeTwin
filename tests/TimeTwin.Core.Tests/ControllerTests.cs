@@ -81,7 +81,13 @@ internal sealed class Fakes : IFeatureState, IForegroundApp, ICursorTextReader, 
         return Task.CompletedTask;
     }
 
-    public ClipboardSnapshot? Read() => Clipboard;
+    public int FullReads { get; private set; }
+
+    public ClipboardSnapshot? Read()
+    {
+        FullReads++;
+        return Clipboard;
+    }
 
     public bool Write(IReadOnlyList<ClipboardFormat> formats)
     {
@@ -212,6 +218,7 @@ public class TypedTimeControllerTests
         var controller = new TypedTimeController(() => TestEngine.Create(), () => new ConversionOptions(), fakes, fakes, fakes, fakes, fakes)
         {
             CheckBudget = TimeSpan.FromMilliseconds(30),
+            ReadBudget = TimeSpan.FromSeconds(1),
         };
         Type(controller, "2 PM ET");
 
@@ -219,6 +226,22 @@ public class TypedTimeControllerTests
         await controller.LastCheck;
 
         Assert.Equal(["replay: "], fakes.Log);
+    }
+
+    [Fact]
+    public async Task SlowUiaRead_UsesBufferText()
+    {
+        var fakes = new Fakes { ReadDelay = TimeSpan.FromSeconds(2), Cursor = new CursorText("2 PM ET", " (19:00 UTC)") };
+        var controller = new TypedTimeController(() => TestEngine.Create(), () => new ConversionOptions(), fakes, fakes, fakes, fakes, fakes)
+        {
+            ReadBudget = TimeSpan.FromMilliseconds(20),
+        };
+        Type(controller, "2 PM ET");
+
+        Assert.True(controller.OnKey(KeyStroke.Char(' ')));
+        await controller.LastCheck;
+
+        Assert.Equal(["insert: (19:00 UTC)", "replay: "], fakes.Log);
     }
 
     [Fact]
@@ -319,6 +342,20 @@ public class PasteControllerTests
         {
             RestoreDelay = TimeSpan.FromMilliseconds(1),
         };
+
+    [Fact]
+    public async Task Paste_NoTimeInText_DoesNotReadAllFormats()
+    {
+        var fakes = new Fakes();
+        fakes.WriteText("No time here");
+        var controller = Create(fakes);
+
+        Assert.True(controller.OnPasteKey(PasteChord.CtrlV));
+        await controller.LastPaste;
+
+        Assert.Equal(0, fakes.FullReads);
+        Assert.Equal(["paste:CtrlV:No time here"], fakes.Log);
+    }
 
     [Fact]
     public async Task Paste_ChangesThenRestoresClipboard()

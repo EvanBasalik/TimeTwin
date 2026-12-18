@@ -65,19 +65,29 @@ public sealed class ClipboardService : IClipboardService
 
             try
             {
-                var formats = new List<ClipboardFormat>();
+                var ids = new List<uint>();
                 uint id = 0;
                 while ((id = Win32.EnumClipboardFormats(id)) != 0)
                 {
-                    if (SkippedFormats.Contains(id))
+                    ids.Add(id);
+                }
+
+                // Office renders CF_ENHMETAFILE on request, and that can take about 1 s. When the clipboard has
+                // text, the metafile is only a picture of that text, so skip it.
+                var skipMetafile = ids.Contains(CfUnicodeText);
+
+                var formats = new List<ClipboardFormat>();
+                foreach (var format in ids)
+                {
+                    if (SkippedFormats.Contains(format) || (skipMetafile && format == CfEnhMetafile))
                     {
                         continue;
                     }
 
-                    var data = ReadFormat(id);
+                    var data = ReadFormat(format);
                     if (data is not null)
                     {
-                        formats.Add(new ClipboardFormat(id, NameOf(id), data));
+                        formats.Add(new ClipboardFormat(format, NameOf(format), data));
                     }
                 }
 

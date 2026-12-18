@@ -7,6 +7,35 @@ namespace TimeTwin.Platform.Windows.Shell;
 /// <summary>Reads the text around the cursor through the UI Automation <c>TextPattern</c>.</summary>
 public sealed class UiaCursorTextReader : ICursorTextReader
 {
+    private int _warming;
+
+    /// <summary>
+    /// Makes one UIA call in the background. The first call into a process can take about 500 ms.
+    /// After it, a read takes a few milliseconds, so the typed-time check stays in its budget.
+    /// </summary>
+    public void Warm()
+    {
+        if (Interlocked.Exchange(ref _warming, 1) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _ = AutomationElement.FocusedElement;
+            }
+            catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+            }
+            finally
+            {
+                Volatile.Write(ref _warming, 0);
+            }
+        });
+    }
+
     public Task<CursorText?> ReadAsync(int maxCharacters, CancellationToken cancellationToken)
     {
         // UIA calls can block on a slow app. The caller sets a budget, so stop the wait on cancel.

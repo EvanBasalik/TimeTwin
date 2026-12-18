@@ -10,6 +10,7 @@ namespace TimeTwin.Core.Typing;
 public sealed class TypedTimeController
 {
     public static readonly TimeSpan DefaultCheckBudget = TimeSpan.FromMilliseconds(150);
+    public static readonly TimeSpan DefaultReadBudget = TimeSpan.FromMilliseconds(100);
 
     private readonly Func<TimeTwinEngine> _engine;
     private readonly Func<ConversionOptions> _options;
@@ -48,6 +49,9 @@ public sealed class TypedTimeController
     }
 
     public TimeSpan CheckBudget { get; init; } = DefaultCheckBudget;
+
+    /// <summary>The part of the check budget for the UI Automation read. After it, the buffer text is used.</summary>
+    public TimeSpan ReadBudget { get; init; } = DefaultReadBudget;
 
     /// <summary>The task of the last check. Tests wait on it.</summary>
     public Task LastCheck { get; private set; } = Task.CompletedTask;
@@ -248,7 +252,14 @@ public sealed class TypedTimeController
         CursorText? cursor = null;
         try
         {
-            cursor = await _reader.ReadAsync(TypingBuffer.Capacity * 2, cancellationToken).ConfigureAwait(false);
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            readCts.CancelAfter(ReadBudget);
+            cursor = await _reader.ReadAsync(TypingBuffer.Capacity * 2, readCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // A slow read counts as "UIA is not available" (spec section 3.1, step 6).
+            _diagnostics.Event("UI Automation read took too long. The buffer text is used.");
         }
         catch (OperationCanceledException)
         {

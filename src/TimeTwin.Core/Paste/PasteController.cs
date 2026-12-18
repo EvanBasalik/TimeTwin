@@ -8,6 +8,7 @@ namespace TimeTwin.Core.Paste;
 public sealed class PasteController
 {
     public static readonly TimeSpan DefaultParseBudget = TimeSpan.FromMilliseconds(300);
+    public static readonly TimeSpan DefaultReadBudget = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan DefaultRestoreDelay = TimeSpan.FromMilliseconds(600);
 
     private readonly Func<TimeTwinEngine> _engine;
@@ -45,6 +46,9 @@ public sealed class PasteController
 
     public TimeSpan ParseBudget { get; init; } = DefaultParseBudget;
 
+    /// <summary>The time limit to read all clipboard formats, after the parse finds a time.</summary>
+    public TimeSpan ReadBudget { get; init; } = DefaultReadBudget;
+
     public TimeSpan RestoreDelay { get; init; } = DefaultRestoreDelay;
 
     public Task LastPaste { get; private set; } = Task.CompletedTask;
@@ -73,33 +77,47 @@ public sealed class PasteController
         var changed = false;
         try
         {
-            var transform = Task.Run(() =>
+            // Step 1: read only the plain text and look for a time. This is fast, and most pastes stop here,
+            // so the full clipboard is not read. Office apps can take a long time to render all formats.
+            var check = Task.Run(() =>
             {
-                var snapshot = _clipboard.Read();
-                if (snapshot is null)
-                {
-                    return (snapshot, (IReadOnlyList<ClipboardFormat>?)null);
-                }
-
-                var engine = _engine();
-                var options = _options();
-                return (snapshot, _transformer.Transform(snapshot, text => engine.FindInsertions(text, options)));
+                var text = _clipboard.ReadText();
+                return text is not null && _engine().FindInsertions(text, _options()).Count > 0;
             });
 
-            var winner = await Task.WhenAny(transform, Task.Delay(ParseBudget)).ConfigureAwait(false);
-            if (winner == transform && transform.IsCompletedSuccessfully)
-            {
-                var (snapshot, formats) = transform.Result;
-                original = snapshot;
-                if (formats is not null && _clipboard.Write(formats))
-                {
-                    changed = true;
-                }
-            }
-            else
+            if (!await CompletesWithin(check, ParseBudget).ConfigureAwait(false))
             {
                 _diagnostics.Event("Paste parse failed or took too long. The original text is pasted.");
-                _ = transform.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+            }
+            else if (check.Result)
+            {
+                // Step 2: read all formats, then change the text formats together.
+                var transform = Task.Run(() =>
+                {
+                    var snapshot = _clipboard.Read();
+                    if (snapshot is null)
+                    {
+                        return (snapshot, (IReadOnlyList<ClipboardFormat>?)null);
+                    }
+
+                    var engine = _engine();
+                    var options = _options();
+                    return (snapshot, _transformer.Transform(snapshot, text => engine.FindInsertions(text, options)));
+                });
+
+                if (await CompletesWithin(transform, ReadBudget).ConfigureAwait(false))
+                {
+                    var (snapshot, formats) = transform.Result;
+                    original = snapshot;
+                    if (formats is not null && _clipboard.Write(formats))
+                    {
+                        changed = true;
+                    }
+                }
+                else
+                {
+                    _diagnostics.Event("Clipboard read failed or took too long. The original text is pasted.");
+                }
             }
         }
         catch (Exception ex)
@@ -128,5 +146,17 @@ public sealed class PasteController
         {
             Volatile.Write(ref _busy, 0);
         }
+    }
+
+    private static async Task<bool> CompletesWithin(Task task, TimeSpan budget)
+    {
+        var winner = await Task.WhenAny(task, Task.Delay(budget)).ConfigureAwait(false);
+        if (winner == task && task.IsCompletedSuccessfully)
+        {
+            return true;
+        }
+
+        _ = task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+        return false;
     }
 }

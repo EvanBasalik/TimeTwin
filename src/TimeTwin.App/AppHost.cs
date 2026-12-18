@@ -41,6 +41,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
     private readonly ClipboardService _clipboard;
     private readonly InputSender _sender = new();
     private readonly ClipboardTextInserter _inserter;
+    private readonly UiaCursorTextReader _reader;
     private readonly TypedTimeController _typed;
     private readonly PasteController _paste;
     private readonly ConvertController _convert;
@@ -70,6 +71,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         _clipboard = new ClipboardService(() => _loop.Hwnd);
         _inserter = new ClipboardTextInserter(_clipboard, _sender, _diagnostics);
         var reader = new UiaCursorTextReader();
+        _reader = reader;
 
         _typed = new TypedTimeController(() => _engine, () => _options, this, _foreground, reader, _inserter, _sender, _diagnostics, this);
         _paste = new PasteController(() => _engine, () => _options, this, _foreground, _clipboard, new ClipboardTransformer(), _sender, _diagnostics, this);
@@ -111,6 +113,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         };
         _hotkeys.Pressed += OnHotkey;
         _foreground.Changed += _typed.Reset;
+        _foreground.Changed += WarmCursorReader;
         _hook.KeyHandler = _typed.OnKey;
         _hook.PasteHandler = _paste.OnPasteKey;
         _hook.MouseDown = _typed.Reset;
@@ -284,6 +287,14 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
                 _diagnostics.Error($"The hotkey action {id} failed.", ex);
             }
         });
+    }
+
+    private void WarmCursorReader()
+    {
+        if (!_paused && _settings.TypedDetectionEnabled && IsAllowlisted(_foreground.ProcessName))
+        {
+            _reader.Warm();
+        }
     }
 
     private void CreateTray()
