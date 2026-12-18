@@ -47,6 +47,12 @@ internal sealed class ToastWindow : Window
 
         _timer = new DispatcherTimer { Interval = duration };
         _timer.Tick += (_, _) => Close();
+
+        // The toast stays open while the pointer is on it or a control in it has focus (WCAG 2.2.1).
+        PointerEntered += (_, _) => _timer.Stop();
+        PointerExited += (_, _) => RestartUnlessInUse();
+        GotFocus += (_, _) => _timer.Stop();
+        LostFocus += (_, _) => RestartUnlessInUse();
         Opened += (_, _) =>
         {
             Ui.PlaceAfterLayout(this, PlaceInCorner);
@@ -71,6 +77,15 @@ internal sealed class ToastWindow : Window
             _current = new ToastWindow(title, message, duration ?? TimeSpan.FromSeconds(6));
             _current.Show();
         });
+    }
+
+    private void RestartUnlessInUse()
+    {
+        if (!IsPointerOver && !IsKeyboardFocusWithin)
+        {
+            _timer.Stop();
+            _timer.Start();
+        }
     }
 
     private void PlaceInCorner()

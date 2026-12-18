@@ -112,7 +112,7 @@ internal sealed class HotkeyDialog : Window
         ShowInTaskbar = false;
         CanResize = false;
 
-        _warning.Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0x11, 0x23));
+        Ui.ErrorText(_warning);
         _warning.MaxWidth = 380;
 
         _save = Ui.Button("Save", () => Close(_candidate));
@@ -143,12 +143,11 @@ internal sealed class HotkeyDialog : Window
                     Child = _caps,
                 },
                 _warning,
-                new TextBlock
+                Ui.Muted(new TextBlock
                 {
                     Text = "A hotkey must start with Win, Ctrl, or Alt. You can add Shift.",
                     TextWrapping = TextWrapping.Wrap,
-                    Opacity = 0.85,
-                },
+                }),
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -294,6 +293,12 @@ internal static class KeyCaps
 
     private static (IBrush Background, IBrush Foreground) Colors()
     {
+        if (WindowsShell.IsHighContrast())
+        {
+            var c = WindowsShell.GetContrastColors();
+            return (new SolidColorBrush(FromRgb(c.Highlight)), new SolidColorBrush(FromRgb(c.HighlightText)));
+        }
+
         var accent = Color.FromRgb(0x00, 0x78, 0xD4);
         if (Application.Current?.TryGetResource("SystemAccentColor", Application.Current.ActualThemeVariant, out var value) == true &&
             value is Color color)
@@ -301,9 +306,25 @@ internal static class KeyCaps
             accent = color;
         }
 
-        var luminance = ((0.299 * accent.R) + (0.587 * accent.G) + (0.114 * accent.B)) / 255;
-        return (new SolidColorBrush(accent), luminance > 0.55 ? Brushes.Black : Brushes.White);
+        // Black or white text, whichever has the higher WCAG contrast. One of them is always 4.5:1 or more.
+        var l = RelativeLuminance(accent);
+        var onBlack = (l + 0.05) / 0.05;
+        var onWhite = 1.05 / (l + 0.05);
+        return (new SolidColorBrush(accent), onBlack >= onWhite ? Brushes.Black : Brushes.White);
     }
+
+    internal static double RelativeLuminance(Color color)
+    {
+        static double Channel(byte v)
+        {
+            var s = v / 255.0;
+            return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+
+        return (0.2126 * Channel(color.R)) + (0.7152 * Channel(color.G)) + (0.0722 * Channel(color.B));
+    }
+
+    private static Color FromRgb(uint rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
     public static uint ModifiersOf(KeyModifiers modifiers)
     {

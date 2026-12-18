@@ -129,7 +129,11 @@ internal sealed class AllowlistEditor : StackPanel
 }
 
 /// <summary>An app that runs now, for the process picker.</summary>
-internal sealed record RunningApp(string ProcessName, string Title, bool HasWindow);
+internal sealed record RunningApp(string ProcessName, string Title, bool HasWindow)
+{
+    // Screen readers use this text as the name of the list item.
+    public override string ToString() => Title.Length > 0 ? $"{ProcessName}, {Title}" : ProcessName;
+}
 
 /// <summary>Lists the apps that run now, so that the user can add them to the allowlist.</summary>
 internal sealed class ProcessPickerDialog : Window
@@ -138,7 +142,7 @@ internal sealed class ProcessPickerDialog : Window
     private const double ListWidth = 520;
     private readonly IReadOnlyCollection<string> _existing;
     private readonly Action<string> _onAdd;
-    private readonly TextBlock _status = new() { Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _status = Ui.Status();
     private readonly TextBox _filter = new() { PlaceholderText = "Type to filter", Width = ListWidth };
     private readonly CheckBox _all = Ui.Check("Show background processes too", false);
     private readonly ListBox _list = new() { SelectionMode = SelectionMode.Multiple, Height = 320, Width = ListWidth };
@@ -149,6 +153,7 @@ internal sealed class ProcessPickerDialog : Window
     {
         _existing = existing;
         _onAdd = onAdd;
+        _status.VerticalAlignment = VerticalAlignment.Center;
         Ui.ApplyDefaults(this, "Select running apps");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
@@ -159,7 +164,7 @@ internal sealed class ProcessPickerDialog : Window
             Children =
             {
                 new TextBlock { Text = app?.ProcessName, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = app?.Title, Opacity = 0.75, TextTrimming = TextTrimming.CharacterEllipsis },
+                Ui.Muted(new TextBlock { Text = app?.Title, TextTrimming = TextTrimming.CharacterEllipsis }),
             },
         });
         AutomationProperties.SetName(_filter, "Filter the apps");

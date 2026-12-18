@@ -48,10 +48,27 @@ internal static class Ui
         if (help is not null)
         {
             AutomationProperties.SetHelpText(control, help);
-            panel.Children.Add(new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 });
+            panel.Children.Add(Muted(new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap }));
         }
 
         return panel;
+    }
+
+    /// <summary>
+    /// Makes secondary text lighter. A contrast theme gets the full text color, because the user
+    /// selected those exact colors (spec section 14).
+    /// </summary>
+    public static TextBlock Muted(TextBlock block, double opacity = 0.8)
+    {
+        block.Opacity = WindowsShell.IsHighContrast() ? 1 : opacity;
+        return block;
+    }
+
+    /// <summary>Error text in the theme error color. The color changes with the theme.</summary>
+    public static TextBlock ErrorText(TextBlock block)
+    {
+        block.Bind(TextBlock.ForegroundProperty, block.GetResourceObservable("SystemControlErrorTextForegroundBrush"));
+        return block;
     }
 
     public static TextBlock Heading(string text) => new()

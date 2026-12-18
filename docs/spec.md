@@ -240,8 +240,9 @@ Target: Web Content Accessibility Guidelines (WCAG) 2.2, level AA, for all windo
 
 - **Keyboard:** All controls work without a mouse. The tab order follows the visual order. Focus is always visible.
 - **Screen readers:** Every control has an accessible name and role through Windows UI Automation. Test with Narrator and NVDA.
-- **Status updates:** The preview in the custom paste dialog uses a live region, so screen readers read each change.
-- **Contrast:** Text and controls meet a 4.5:1 contrast ratio. The app obeys Windows contrast themes.
+- **Status updates:** The preview in the custom paste dialog, the hotkey warning, and the "Added" text in the app picker use live regions. Screen readers read each change.
+- **Contrast:** Text and controls meet a 4.5:1 contrast ratio. The app obeys Windows contrast themes. In a contrast theme, secondary text is not dimmed, and the key caps use the theme highlight colors. Error text uses the theme error color. The key-cap text is black or white, whichever has the higher contrast with the accent color.
+- **Timing:** A notification closes after 6 seconds. It stays open while the pointer is on it or a control in it has focus.
 - **Text size:** The app obeys the Windows text-size setting up to 225%, with no cut text.
 - **Color:** Color is never the only signal. The tray-icon states also differ in shape.
 - **Motion:** No animation. If animation is added later, obey the Windows setting that turns animation off.
