@@ -28,6 +28,12 @@ jobs:
       - name: Test
         run: dotnet test TimeTwin.sln --configuration Release --no-build --logger trx --results-directory TestResults
 
+      # Level 2 (spec section 18.1): the stub app gets a real Ctrl+V through the keyboard hook.
+      - name: Desktop tests (level 2)
+        env:
+          TIMETWIN_DESKTOP_TESTS: '1'
+        run: dotnet test tests/TimeTwin.Platform.Windows.Tests/TimeTwin.Platform.Windows.Tests.csproj --configuration Release --no-build --filter Category=Desktop --logger "trx;LogFileName=desktop.trx" --results-directory TestResults
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

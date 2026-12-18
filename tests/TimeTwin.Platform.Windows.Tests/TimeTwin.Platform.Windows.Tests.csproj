@@ -20,6 +20,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TimeTwin.Platform.Windows\TimeTwin.Platform.Windows.csproj" />
+    <!-- Build order only. The desktop tests start the stub app from its own output folder. -->
+    <ProjectReference Include="..\TimeTwin.StubApp\TimeTwin.StubApp.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="StubAppFolder" Value="$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory)..\TimeTwin.StubApp\bin\$(Configuration)\$(TargetFramework)))" />
   </ItemGroup>
 
   <ItemGroup>

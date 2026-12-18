@@ -117,6 +117,29 @@ The app is at `src\TimeTwin.App\bin\Release\net10.0-windows\TimeTwin.exe`.
 | `TimeTwin.Platform.Windows` | Keyboard hook, clipboard access, foreground-process check, and autostart. |
 | `TimeTwin.App` | Avalonia UI: tray icon, custom paste dialog, and settings window. |
 
+### Tests
+
+The tests have three levels (spec section 18.1):
+
+1. Unit tests in `tests/TimeTwin.Core.Tests` check the parser, the conversion, and the templates.
+2. Fixture tests in `tests/TimeTwin.Platform.Windows.Tests` check the clipboard change for each app and each input form. The fixtures are in `tests/fixtures/<app>/<form>`. Each folder has the clipboard formats and an `expected.txt` file. Line 1 is the expected text. Line 2 is the inserted text.
+3. Desktop tests start `tests/TimeTwin.StubApp` with the process name of a target app. They send Ctrl+V through the real keyboard hook and read the pasted content.
+
+The desktop tests take the keyboard focus and use the clipboard. They run only when `TIMETWIN_DESKTOP_TESTS` is `1`:
+
+```powershell
+$env:TIMETWIN_DESKTOP_TESTS = '1'
+dotnet test tests\TimeTwin.Platform.Windows.Tests -c Release --filter Category=Desktop
+```
+
+Do not use the keyboard or the mouse while these tests run.
+
+To make the fixtures again, run this command from the repository root:
+
+```powershell
+dotnet run --project tools\CaptureClipboard -c Release -- synth tests\fixtures
+```
+
 ### Icons
 
 The logo source is `assets/logo.svg`. The tray icon sources are in `assets/tray`. To make the ICO and PNG files again after you change an SVG file, run this command from the repository root:
