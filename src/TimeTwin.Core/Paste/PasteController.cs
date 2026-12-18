@@ -22,6 +22,11 @@ public sealed class PasteController
     private readonly IChangeFeedback _feedback;
     private int _busy;
 
+    // The last clipboard text with no time in it. A repeat paste of the same text skips the parse.
+    private volatile MissKey? _lastMiss;
+
+    private sealed record MissKey(TimeTwinEngine Engine, ConversionOptions Options, string Text);
+
     public PasteController(
         Func<TimeTwinEngine> engine,
         Func<ConversionOptions> options,
@@ -51,6 +56,9 @@ public sealed class PasteController
 
     public TimeSpan RestoreDelay { get; init; } = DefaultRestoreDelay;
 
+    /// <summary>Completes when no other clipboard restore is waiting. The paste waits on it before it reads the clipboard.</summary>
+    public Func<Task> ClipboardIdle { get; init; } = () => Task.CompletedTask;
+
     public Task LastPaste { get; private set; } = Task.CompletedTask;
 
     /// <summary>Returns true to block the paste key. Then the controller sends the paste itself.</summary>
@@ -78,12 +86,30 @@ public sealed class PasteController
         var changed = false;
         try
         {
+            // A typed insert can still have its text on the clipboard. Wait until the user's content is back.
+            await ClipboardIdle().ConfigureAwait(false);
+
             // Step 1: read only the plain text and look for a time. This is fast, and most pastes stop here,
             // so the full clipboard is not read. Office apps can take a long time to render all formats.
             var check = Task.Run(() =>
             {
                 var text = _clipboard.ReadText();
-                return text is not null && _engine().FindInsertions(text, _options()).Count > 0;
+                if (text is null)
+                {
+                    return false;
+                }
+
+                var engine = _engine();
+                var options = _options();
+                var miss = _lastMiss;
+                if (miss is not null && ReferenceEquals(miss.Engine, engine) && ReferenceEquals(miss.Options, options) && miss.Text == text)
+                {
+                    return false;
+                }
+
+                var found = engine.FindInsertions(text, options).Count > 0;
+                _lastMiss = found ? null : new MissKey(engine, options, text);
+                return found;
             });
 
             if (!await CompletesWithin(check, ParseBudget).ConfigureAwait(false))

@@ -133,13 +133,13 @@ public sealed class TypedTimeController
 
     private bool OnTrigger(KeyStroke trigger)
     {
-        var text = _buffer.Text;
-        if (!Parsing.TimeParser.MightEndWithTimeAndZone(text) || !_features.IsAllowlisted(_foreground.ProcessName))
+        if (!Parsing.TimeParser.MightEndWithTimeAndZone(_buffer.Span) || !_features.IsAllowlisted(_foreground.ProcessName))
         {
             _buffer.Append(trigger.Character);
             return false;
         }
 
+        var text = _buffer.Text;
         _pending = true;
         _held.Clear();
         var generation = _generation;
@@ -209,6 +209,13 @@ public sealed class TypedTimeController
         {
             try
             {
+                // Text keys replay at once. A shortcut (for example Ctrl+V) or a navigation key must wait for
+                // the clipboard restore, so that it does not paste the added text or move before the paste.
+                if (inserted && toSend.Exists(k => !k.IsKeyUp && k.Kind is KeyKind.Other or KeyKind.Navigation))
+                {
+                    await _inserter.PendingRestore.ConfigureAwait(false);
+                }
+
                 await _sender.ReplayAsync(toSend).ConfigureAwait(false);
             }
             catch (Exception ex)

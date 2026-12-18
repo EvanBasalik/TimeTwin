@@ -52,6 +52,7 @@ public sealed class ConvertController(
 
         // Fallback: select the words before the cursor and copy them.
         // Without a copy of the original clipboard, the copy would destroy it. So stop.
+        await inserter.PendingRestore.ConfigureAwait(false);
         var original = clipboard.Read();
         if (original is null)
         {

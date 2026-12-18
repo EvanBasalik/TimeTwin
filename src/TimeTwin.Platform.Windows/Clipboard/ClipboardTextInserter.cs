@@ -12,10 +12,22 @@ public sealed class ClipboardTextInserter(IClipboardService clipboard, IInputSen
 {
     private readonly IDiagnostics _diagnostics = diagnostics ?? NullDiagnostics.Instance;
 
+    private Task _pendingRestore = Task.CompletedTask;
+
     public TimeSpan RestoreDelay { get; init; } = TimeSpan.FromMilliseconds(400);
 
+    /// <summary>The background restore of the last insert. Completed when no restore is waiting.</summary>
+    public Task PendingRestore => _pendingRestore;
+
+    /// <summary>
+    /// Inserts the text and returns after the paste keys are sent. The clipboard restore runs in the background,
+    /// so held keys can replay without a wait for <see cref="RestoreDelay"/>.
+    /// </summary>
     public async Task InsertAsync(string text, CancellationToken cancellationToken = default)
     {
+        // The last restore must finish first. If not, this insert saves the last inserted text as the original.
+        await _pendingRestore.ConfigureAwait(false);
+
         // Some editors (for example Word with smart paste, and Teams) drop leading spaces from pasted text.
         // Thus the app types the leading spaces as keys and pastes only the rest.
         var spaces = text.Length - text.TrimStart(' ').Length;
@@ -45,11 +57,23 @@ public sealed class ClipboardTextInserter(IClipboardService clipboard, IInputSen
 
         var written = ClipboardService.SequenceNumber;
         await sender.SendPasteAsync(PasteChord.CtrlV).ConfigureAwait(false);
-        await Task.Delay(RestoreDelay, CancellationToken.None).ConfigureAwait(false);
+        _pendingRestore = RestoreLaterAsync(original, written);
+    }
 
-        if (original is not null && ClipboardService.SequenceNumber == written)
+    private async Task RestoreLaterAsync(ClipboardSnapshot? original, uint written)
+    {
+        try
         {
-            clipboard.Write(original.Formats);
+            // The target app reads the clipboard when it processes Ctrl+V, which can be after SendInput returns.
+            await Task.Delay(RestoreDelay, CancellationToken.None).ConfigureAwait(false);
+            if (original is not null && ClipboardService.SequenceNumber == written)
+            {
+                clipboard.Write(original.Formats);
+            }
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Error($"The app could not restore the clipboard: {ex.Message}");
         }
     }
 }

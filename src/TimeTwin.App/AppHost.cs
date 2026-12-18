@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
@@ -49,7 +50,10 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
     private readonly HashSet<string> _errors = [];
 
     private volatile AppSettings _settings = new();
+    private volatile FrozenSet<string> _allowlist = new AppSettings().BuildAllowlistSet();
     private volatile TimeTwinEngine _engine;
+    private readonly Lock _engineLock = new();
+    private int _engineGeneration;
     private volatile ConversionOptions _options = new();
     private volatile bool _paused;
 
@@ -64,7 +68,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
     public AppHost(IClassicDesktopStyleApplicationLifetime desktop)
     {
         _desktop = desktop;
-        _engine = BuildEngine(_settings);
+        _engine = BuildEngine(_settings, compiled: false);
         _hook = new InputHook(_loop, _diagnostics);
         _hotkeys = new HotkeyService(_loop);
         _foreground = new ForegroundApp(_loop);
@@ -74,7 +78,10 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         _reader = reader;
 
         _typed = new TypedTimeController(() => _engine, () => _options, this, _foreground, reader, _inserter, _sender, _diagnostics, this);
-        _paste = new PasteController(() => _engine, () => _options, this, _foreground, _clipboard, new ClipboardTransformer(), _sender, _diagnostics, this);
+        _paste = new PasteController(() => _engine, () => _options, this, _foreground, _clipboard, new ClipboardTransformer(), _sender, _diagnostics, this)
+        {
+            ClipboardIdle = () => _inserter.PendingRestore,
+        };
         _convert = new ConvertController(() => _engine, () => _options, reader, _clipboard, _inserter, _sender, _diagnostics);
         _updates = new UpdateService(_diagnostics);
     }
@@ -99,7 +106,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
 
     public bool TypedDetectionEnabled => _settings.TypedDetectionEnabled;
 
-    public bool IsAllowlisted(string? processName) => _settings.IsAllowlisted(processName);
+    public bool IsAllowlisted(string? processName) => processName is not null && _allowlist.Contains(processName);
 
     public void Start()
     {
@@ -152,9 +159,10 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         }
 
         _settings = settings;
+        _allowlist = settings.BuildAllowlistSet();
         _diagnostics.Enabled = settings.DiagnosticLogs;
-        _engine = BuildEngine(settings);
         _options = BuildOptions(settings);
+        PublishEngine(settings, _options);
         _typed.Reset();
 
         if (save)
@@ -235,8 +243,43 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         }
     }
 
-    private static TimeTwinEngine BuildEngine(AppSettings settings) =>
-        new(new TimeParser(settings.BuildZoneTable(), settings.NumericDateOrder), SystemClock.Instance);
+    private static TimeTwinEngine BuildEngine(AppSettings settings, bool compiled) =>
+        new(new TimeParser(settings.BuildZoneTable(), settings.NumericDateOrder, compiled: compiled), SystemClock.Instance);
+
+    /// <summary>
+    /// Puts the interpreted engine in use at once. Then builds a compiled engine (about 2 times faster) in the
+    /// background, runs its first matches for the JIT, and puts it in use. Newer settings cancel the swap.
+    /// </summary>
+    private void PublishEngine(AppSettings settings, ConversionOptions options)
+    {
+        int generation;
+        lock (_engineLock)
+        {
+            _engine = BuildEngine(settings, compiled: false);
+            generation = ++_engineGeneration;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var engine = BuildEngine(settings, compiled: true);
+                engine.Parser.Warm();
+                _ = engine.FindInsertions("Call at 2:30 pm Eastern on Jan 5", options);
+                lock (_engineLock)
+                {
+                    if (generation == _engineGeneration)
+                    {
+                        _engine = engine;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.Error("The compiled parser could not start. The app uses the interpreted parser.", ex);
+            }
+        });
+    }
 
     public static ConversionOptions BuildOptions(AppSettings settings) => new()
     {
@@ -286,6 +329,9 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
                 {
                     return;
                 }
+
+                // Each action reads the clipboard. A typed insert can still have its text there.
+                await _inserter.PendingRestore.ConfigureAwait(false);
 
                 switch (id)
                 {

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -74,6 +75,10 @@ public sealed record AppSettings
 
     public bool IsAllowlisted(string? processName) =>
         !string.IsNullOrWhiteSpace(processName) && Allowlist.Any(a => string.Equals(a?.Trim(), processName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Builds a case-insensitive set of the allowlist, for fast checks on the input hook thread.</summary>
+    public FrozenSet<string> BuildAllowlistSet() =>
+        Allowlist.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 }
 
 [JsonSourceGenerationOptions(

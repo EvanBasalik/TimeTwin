@@ -1,5 +1,7 @@
 using TimeTwin.Core.Conversion;
 using TimeTwin.Core.Formatting;
+using TimeTwin.Core.Parsing;
+using TimeTwin.Core.Services;
 
 namespace TimeTwin.Core.Tests;
 
@@ -36,6 +38,17 @@ public class ConversionTests
         Assert.Equal(
             TestEngine.Transform("at 9am PDT").Replace("PDT", "Pacific Daylight Time", StringComparison.Ordinal),
             TestEngine.Transform("at 9am Pacific Daylight Time"));
+
+    [Fact]
+    public void CompiledParser_AfterWarm_MatchesLikeTheInterpretedParser()
+    {
+        var compiled = new TimeParser(TestEngine.ZonesWithSydney, NumericDateOrder.MonthDay, compiled: true);
+        compiled.Warm();
+        var engine = new TimeTwinEngine(compiled, new FixedClock(TestEngine.DefaultNow));
+        const string text = "Mon, Jan 5 at 2:30 pm Eastern, or 10-11 AM PT, or 22:00 CET";
+
+        Assert.Equal(TestEngine.Transform(text), engine.Transform(text, new ConversionOptions { Template = OutputTemplate.Brackets }));
+    }
 
     [Theory]
     [InlineData("2-3pm ET", "2-3pm ET (19:00-20:00 UTC)")]

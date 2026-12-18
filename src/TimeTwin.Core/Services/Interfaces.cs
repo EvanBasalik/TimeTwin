@@ -21,6 +21,12 @@ public interface ITextInserter
 {
     /// <summary>Inserts text through the clipboard. Leading spaces are typed as keys. Restores the clipboard after.</summary>
     Task InsertAsync(string text, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Completes when the clipboard restore of the last insert is done. Wait on it before a clipboard read,
+    /// and before a replay of keys that can paste.
+    /// </summary>
+    Task PendingRestore => Task.CompletedTask;
 }
 
 /// <summary>Sends synthetic input. All sent input has a marker, so that the keyboard hook ignores it.</summary>

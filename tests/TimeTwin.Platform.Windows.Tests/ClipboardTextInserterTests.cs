@@ -29,11 +29,41 @@ public class ClipboardTextInserterTests
         Assert.Equal(["clip:(19:00 UTC)", "paste"], log);
     }
 
-    private sealed class FakeClipboard(List<string> log) : IClipboardService
+    [Fact]
+    public async Task Insert_ReturnsBeforeTheClipboardRestore()
     {
-        public ClipboardSnapshot? Read() => null;
+        var log = new List<string>();
+        var inserter = new ClipboardTextInserter(new FakeClipboard(log, hasOriginal: true), new FakeSender(log)) { RestoreDelay = TimeSpan.FromMilliseconds(300) };
 
-        public bool Write(IReadOnlyList<ClipboardFormat> formats) => true;
+        await inserter.InsertAsync("(19:00 UTC)");
+        Assert.Equal(["clip:(19:00 UTC)", "paste"], log);
+
+        await inserter.PendingRestore;
+        Assert.Equal(["clip:(19:00 UTC)", "paste", "restore"], log);
+    }
+
+    [Fact]
+    public async Task SecondInsert_WaitsForTheFirstRestore()
+    {
+        var log = new List<string>();
+        var inserter = new ClipboardTextInserter(new FakeClipboard(log, hasOriginal: true), new FakeSender(log)) { RestoreDelay = TimeSpan.FromMilliseconds(100) };
+
+        await inserter.InsertAsync("(19:00 UTC)");
+        await inserter.InsertAsync("(20:00 UTC)");
+        await inserter.PendingRestore;
+
+        Assert.Equal(["clip:(19:00 UTC)", "paste", "restore", "clip:(20:00 UTC)", "paste", "restore"], log);
+    }
+
+    private sealed class FakeClipboard(List<string> log, bool hasOriginal = false) : IClipboardService
+    {
+        public ClipboardSnapshot? Read() => hasOriginal ? new ClipboardSnapshot([]) : null;
+
+        public bool Write(IReadOnlyList<ClipboardFormat> formats)
+        {
+            log.Add("restore");
+            return true;
+        }
 
         public bool WriteText(string text)
         {

@@ -27,11 +27,37 @@ public sealed class TimeParser
     private readonly ZoneTable _zones;
     private readonly NumericDateOrder _dateOrder;
 
-    public TimeParser(ZoneTable zones, NumericDateOrder dateOrder = NumericDateOrder.Auto, CultureInfo? culture = null)
+    /// <param name="compiled">
+    /// True to compile the regex. A compiled match is about 2 times faster, but the first match costs about 180 ms
+    /// for the JIT. Call <see cref="Warm"/> on a background thread before the parser goes into use.
+    /// </param>
+    public TimeParser(ZoneTable zones, NumericDateOrder dateOrder = NumericDateOrder.Auto, CultureInfo? culture = null, bool compiled = false)
     {
         _zones = zones;
         _dateOrder = dateOrder.Resolve(culture ?? CultureInfo.CurrentCulture);
-        _regex = new Regex(BuildPattern(zones), RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, MatchTimeout);
+        var options = RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | (compiled ? RegexOptions.Compiled : RegexOptions.None);
+        _regex = new Regex(BuildPattern(zones), options, MatchTimeout);
+    }
+
+    /// <summary>
+    /// Runs the first matches, so that the JIT work is done before the parser goes into use. Call it on a
+    /// background thread. It is necessary only for a compiled parser.
+    /// </summary>
+    public void Warm()
+    {
+        const string sample = "Mon, Jan 5 at 2:30 pm Eastern or 14:30 UTC+1 or 9am PT";
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                _ = _regex.Matches(sample).Count;
+                return;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // The JIT on the first match can pass the time limit. The next attempt runs the compiled code.
+            }
+        }
     }
 
     public ZoneTable Zones => _zones;
@@ -79,7 +105,7 @@ public sealed class TimeParser
     public IReadOnlyList<TimeMatch> FindAll(string text)
     {
         var results = new List<TimeMatch>();
-        if (string.IsNullOrEmpty(text))
+        if (string.IsNullOrEmpty(text) || !text.AsSpan().ContainsAnyInRange('0', '9'))
         {
             return results;
         }
@@ -384,6 +410,11 @@ public sealed class TimeParser
 
     private static bool EndsWithZoneName(ReadOnlySpan<char> text)
     {
+        if (text.IsEmpty || !char.IsAsciiLetter(text[^1]))
+        {
+            return false;
+        }
+
         foreach (var name in ZoneTable.Names)
         {
             var n = name.Abbreviation;

@@ -24,6 +24,12 @@ internal sealed class Fakes : IFeatureState, IForegroundApp, ICursorTextReader, 
 
     public ClipboardSnapshot? Clipboard { get; set; }
 
+    public TaskCompletionSource Restore { get; } = new();
+
+    public bool RestorePending { get; set; }
+
+    public Task PendingRestore => RestorePending ? Restore.Task : Task.CompletedTask;
+
     public string? SelectedText { get; set; }
 
     public bool IsAllowlisted(string? processName) => Allowed;
@@ -183,6 +189,37 @@ public class TypedTimeControllerTests
 
         Assert.Equal(["insert: (19:00 UTC)", "replay:,", "replay:ok"], fakes.Log);
         Assert.Equal(",ok", controller.BufferText);
+    }
+
+    [Fact]
+    public async Task HeldTextKeys_DoNotWaitForTheClipboardRestore()
+    {
+        var fakes = new Fakes { ReadDelay = TimeSpan.FromMilliseconds(50), RestorePending = true };
+        var controller = Create(fakes);
+        Type(controller, "2 PM ET");
+
+        Assert.True(controller.OnKey(KeyStroke.Char(' ')));
+        Assert.True(controller.OnKey(KeyStroke.Char('o')));
+        await controller.LastCheck.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(["insert: (19:00 UTC)", "replay: ", "replay:o"], fakes.Log);
+    }
+
+    [Fact]
+    public async Task HeldShortcut_WaitsForTheClipboardRestore()
+    {
+        var fakes = new Fakes { ReadDelay = TimeSpan.FromMilliseconds(50), RestorePending = true };
+        var controller = Create(fakes);
+        Type(controller, "2 PM ET");
+
+        Assert.True(controller.OnKey(KeyStroke.Char(' ')));
+        Assert.True(controller.OnKey(KeyStroke.Of(KeyKind.Other)));
+        await Task.Delay(200);
+        Assert.Equal(["insert: (19:00 UTC)", "replay: "], fakes.Log);
+
+        fakes.Restore.SetResult();
+        await controller.LastCheck.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(["insert: (19:00 UTC)", "replay: ", "replay:?"], fakes.Log);
     }
 
     [Fact]

@@ -19,6 +19,9 @@ public sealed class TypingBuffer
 
     public string Text => new(_chars, 0, _length);
 
+    /// <summary>The buffer text without a copy. The span is valid until the next change.</summary>
+    public ReadOnlySpan<char> Span => _chars.AsSpan(0, _length);
+
     public void Append(char c)
     {
         if (c is '\r' or '\n')

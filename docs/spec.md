@@ -76,6 +76,7 @@ Rules:
 
 - The default behavior is automatic insert, with no prompt.
 - Insert the added text through the clipboard, with the same clipboard rules as section 3. Some editors, for example Word and Teams, remove a space at the start of pasted text. Thus the app types the leading space as a key, then pastes the rest. Two `Ctrl+Z` presses then remove the added text.
+- Replay the held keys directly after the paste. Do not wait for the clipboard restore. The restore runs in the background, and the next insert waits until it is complete.
 - For `Enter`, the app holds the key, inserts the text, and then sends `Enter`. In Teams and new Outlook, `Enter` can send the message. The UTC text must arrive first.
 - If the check takes more than 150 ms, let the trigger key through and do not insert text.
 - The buffer is out of sync after a mouse click, an arrow key, `Home`, `End`, `Page Up`, `Page Down`, or a focus change. Clear the buffer on each of these events.
