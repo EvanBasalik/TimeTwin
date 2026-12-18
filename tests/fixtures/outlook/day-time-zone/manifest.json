@@ -1,0 +1,39 @@
+{
+  "formats": [
+    {
+      "id": 49328,
+      "name": "HTML Format",
+      "file": "00-HTML_Format.bin"
+    },
+    {
+      "id": 49156,
+      "name": "Rich Text Format",
+      "file": "01-Rich_Text_Format.bin"
+    },
+    {
+      "id": 13,
+      "name": "CF_UNICODETEXT",
+      "file": "02-CF_UNICODETEXT.bin"
+    },
+    {
+      "id": 1,
+      "name": "CF_TEXT",
+      "file": "03-CF_TEXT.bin"
+    },
+    {
+      "id": 16,
+      "name": "CF_LOCALE",
+      "file": "04-CF_LOCALE.bin"
+    },
+    {
+      "id": 49360,
+      "name": "MSO_HTML_EMBEDDED",
+      "file": "05-MSO_HTML_EMBEDDED.bin"
+    },
+    {
+      "id": 49361,
+      "name": "Art::GVML ClipFormat",
+      "file": "06-Art__GVML_ClipFormat.bin"
+    }
+  ]
+}

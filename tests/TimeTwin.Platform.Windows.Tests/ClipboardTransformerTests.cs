@@ -14,41 +14,92 @@ public class ClipboardTransformerTests
 
     private static IReadOnlyList<Insertion> Find(string text) => Engine.FindInsertions(text);
 
-    private static string FixturePath(string app) => Path.Combine(AppContext.BaseDirectory, "fixtures", app);
+    private static readonly string[] Apps = ["word", "outlook", "new-outlook", "teams", "onenote", "chrome"];
+
+    private static readonly string[] Forms = ["time-and-zone", "day-time-zone", "date-time-zone", "time-range", "utc-offset"];
+
+    private static string FixturePath(string app, string form = "time-and-zone") =>
+        Path.Combine(AppContext.BaseDirectory, "fixtures", app, form);
+
+    public static TheoryData<string, string> Fixtures()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var app in Apps)
+        {
+            foreach (var form in Forms)
+            {
+                data.Add(app, form);
+            }
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void EveryFixtureFolderIsTested()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "fixtures");
+        var folders = Directory.GetFiles(root, ClipboardFixture.ManifestFile, SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(root, Path.GetDirectoryName(f)!).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal);
+
+        var tested = Apps.SelectMany(a => Forms.Select(f => $"{a}/{f}")).Order(StringComparer.Ordinal);
+
+        Assert.Equal(tested, folders);
+    }
 
     [Theory]
-    [InlineData("word")]
-    [InlineData("outlook")]
-    [InlineData("teams")]
-    [InlineData("chrome")]
-    public void FixtureTextFormatsChangeTogether(string app)
+    [MemberData(nameof(Fixtures))]
+    public void FixtureTextFormatsChangeTogether(string app, string form)
     {
-        var snapshot = ClipboardFixture.Load(FixturePath(app));
+        var folder = FixturePath(app, form);
+        var snapshot = ClipboardFixture.Load(folder);
+        var expected = File.ReadAllLines(Path.Combine(folder, "expected.txt"), Encoding.UTF8);
+        var (expectedText, insertion) = (expected[0], expected[1]);
 
         var result = new ClipboardTransformer().Transform(snapshot, Find);
 
         Assert.NotNull(result);
         var text = ClipboardTransformer.DecodeUnicode(result.Single(f => f.Name == ClipboardFormatPolicy.UnicodeText).Data);
-        Assert.Equal("Café standup at 2:30 PM ET (19:30 UTC) — notes attached.", text);
+        Assert.Equal(expectedText, text);
 
         var html = result.SingleOrDefault(f => f.Name == ClipboardFormatPolicy.Html);
-        if (html is not null)
+        if (snapshot.Find(ClipboardFormatPolicy.Html) is not null)
         {
+            Assert.NotNull(html);
             var parsed = CfHtml.Parse(html.Data);
             Assert.NotNull(parsed);
-            Assert.Contains("(19:30 UTC)", parsed.Fragment, StringComparison.Ordinal);
+            Assert.Contains(insertion, parsed.Fragment, StringComparison.Ordinal);
             Assert.StartsWith("<p>Café", parsed.Fragment, StringComparison.Ordinal);
         }
 
         var rtf = result.SingleOrDefault(f => f.Name == ClipboardFormatPolicy.Rtf);
-        if (rtf is not null)
+        if (snapshot.Find(ClipboardFormatPolicy.Rtf) is not null)
         {
-            Assert.Contains("(19:30 UTC)", Encoding.Latin1.GetString(rtf.Data), StringComparison.Ordinal);
+            Assert.NotNull(rtf);
+            Assert.Contains(RtfText(insertion), Encoding.Latin1.GetString(rtf.Data), StringComparison.Ordinal);
         }
 
         Assert.DoesNotContain(result, f => ClipboardFormatPolicy.IsDroppedOnChange(f.Name));
     }
 
+    [Theory]
+    [InlineData("onenote", "OneNote 2016 Internal")]
+    [InlineData("onenote", "OneNote Link")]
+    [InlineData("new-outlook", "Chromium Web Custom MIME Data Format")]
+    public void AppSpecificFormatsAreDropped(string app, string format)
+    {
+        var snapshot = ClipboardFixture.Load(FixturePath(app));
+        Assert.NotNull(snapshot.Find(format));
+
+        var result = new ClipboardTransformer().Transform(snapshot, Find)!;
+
+        Assert.DoesNotContain(result, f => f.Name == format);
+    }
+
+    // RTF writes characters outside ASCII as escapes, for example \u8211? for an en dash.
+    private static string RtfText(string text) =>
+        string.Concat(text.Select(c => c < 0x80 ? c.ToString() : $"\\u{(int)c}?"));
     [Fact]
     public void WordFixtureKeepsImagesAndDropsOfficeFormats()
     {

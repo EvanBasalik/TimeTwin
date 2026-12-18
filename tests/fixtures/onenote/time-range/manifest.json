@@ -1,0 +1,44 @@
+{
+  "formats": [
+    {
+      "id": 49392,
+      "name": "OneNote 2016 Internal",
+      "file": "00-OneNote_2016_Internal.bin"
+    },
+    {
+      "id": 49328,
+      "name": "HTML Format",
+      "file": "01-HTML_Format.bin"
+    },
+    {
+      "id": 49156,
+      "name": "Rich Text Format",
+      "file": "02-Rich_Text_Format.bin"
+    },
+    {
+      "id": 13,
+      "name": "CF_UNICODETEXT",
+      "file": "03-CF_UNICODETEXT.bin"
+    },
+    {
+      "id": 1,
+      "name": "CF_TEXT",
+      "file": "04-CF_TEXT.bin"
+    },
+    {
+      "id": 7,
+      "name": "CF_OEMTEXT",
+      "file": "05-CF_OEMTEXT.bin"
+    },
+    {
+      "id": 16,
+      "name": "CF_LOCALE",
+      "file": "06-CF_LOCALE.bin"
+    },
+    {
+      "id": 49393,
+      "name": "OneNote Link",
+      "file": "07-OneNote_Link.bin"
+    }
+  ]
+}

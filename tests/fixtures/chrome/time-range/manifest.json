@@ -1,0 +1,24 @@
+{
+  "formats": [
+    {
+      "id": 13,
+      "name": "CF_UNICODETEXT",
+      "file": "00-CF_UNICODETEXT.bin"
+    },
+    {
+      "id": 49328,
+      "name": "HTML Format",
+      "file": "01-HTML_Format.bin"
+    },
+    {
+      "id": 1,
+      "name": "CF_TEXT",
+      "file": "02-CF_TEXT.bin"
+    },
+    {
+      "id": 16,
+      "name": "CF_LOCALE",
+      "file": "03-CF_LOCALE.bin"
+    }
+  ]
+}
