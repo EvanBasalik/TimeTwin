@@ -206,7 +206,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         var settings = _settings;
         if (settings.FeedbackSound)
         {
-            WindowsShell.Beep();
+            WindowsShell.PlayChangeTick();
         }
 
         if (settings.FeedbackNotification)

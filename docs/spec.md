@@ -241,7 +241,7 @@ Target: Web Content Accessibility Guidelines (WCAG) 2.2, level AA, for all windo
 - **Text size:** The app obeys the Windows text-size setting up to 225%, with no cut text.
 - **Color:** Color is never the only signal. The tray-icon states also differ in shape.
 - **Motion:** No animation. If animation is added later, obey the Windows setting that turns animation off.
-- **Feedback:** An optional sound or notification can confirm each change. Both are off by default.
+- **Feedback:** An optional sound or notification can confirm each change. Both are off by default. The sound is a short, quiet two-note tick, not the Windows default beep.
 - **Hotkeys:** The user can change every hotkey, including a change to a hotkey that uses one hand.
 
 ## 15. Logo and icons

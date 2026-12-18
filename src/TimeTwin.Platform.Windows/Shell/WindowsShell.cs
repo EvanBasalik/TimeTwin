@@ -17,6 +17,16 @@ public static class WindowsShell
 
     public static void Beep() => Win32.MessageBeep(Win32.MB_OK);
 
+    // Allocated on the pinned heap, because SND_ASYNC reads the buffer after PlaySound returns.
+    private static readonly Lazy<byte[]> ChangeTick = new(ToneWave.SoftTick);
+
+    /// <summary>Plays a short, quiet two-note tick to confirm a change.</summary>
+    public static void PlayChangeTick() =>
+        Win32.PlaySound(
+            System.Runtime.InteropServices.Marshal.UnsafeAddrOfPinnedArrayElement(ChangeTick.Value, 0),
+            0,
+            Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_NODEFAULT);
+
     /// <summary>Gets the cursor position in physical screen pixels.</summary>
     public static (int X, int Y) CursorPosition() =>
         Win32.GetCursorPos(out var point) ? (point.X, point.Y) : (0, 0);
