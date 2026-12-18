@@ -1,0 +1,156 @@
+name: Release
+
+# Push a tag such as v0.1.0 to build, pack, and publish a release.
+# Signing runs only when the repository variable SIGNING_ENABLED is 'true'.
+# Signing also needs these repository variables:
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID   (OIDC federation, no secrets)
+#   AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to pack, for example 0.1.0 (no upload for a manual run)'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VPK_VERSION: 1.2.161
+  PACK_ID: TimeTwin
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: true
+      matrix:
+        rid: [win-x64, win-arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Get the version
+        id: version
+        shell: pwsh
+        run: |
+          $v = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.version }}' } else { '${{ github.ref_name }}'.TrimStart('v') }
+          "value=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test TimeTwin.sln --configuration Release
+
+      - name: Publish
+        run: >
+          dotnet publish src/TimeTwin.App/TimeTwin.App.csproj
+          --configuration Release
+          --runtime ${{ matrix.rid }}
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:Version=${{ steps.version.outputs.value }}
+          --output publish
+
+      - name: Install vpk
+        run: dotnet tool install --global vpk --version ${{ env.VPK_VERSION }}
+
+      - name: Download the earlier release for delta packages
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: >
+          vpk download github
+          --repoUrl ${{ github.server_url }}/${{ github.repository }}
+          --channel ${{ matrix.rid }}
+          --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sign in to Azure
+        if: vars.SIGNING_ENABLED == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Write the signing metadata
+        if: vars.SIGNING_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          @{
+            Endpoint               = '${{ vars.AZURE_SIGNING_ENDPOINT }}'
+            CodeSigningAccountName = '${{ vars.AZURE_SIGNING_ACCOUNT }}'
+            CertificateProfileName = '${{ vars.AZURE_SIGNING_PROFILE }}'
+          } | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP\signing-metadata.json"
+
+      - name: Pack
+        shell: pwsh
+        run: |
+          $packArgs = @(
+            'pack',
+            '--packId', '${{ env.PACK_ID }}',
+            '--packVersion', '${{ steps.version.outputs.value }}',
+            '--packDir', 'publish',
+            '--mainExe', 'TimeTwin.exe',
+            '--packTitle', 'TimeTwin',
+            '--packAuthors', 'Evan Basalik',
+            '--icon', 'src/TimeTwin.App/Assets/TimeTwin.ico',
+            '--splashImage', 'assets/installer/splash.png',
+            '--shortcuts', 'StartMenuRoot',
+            '--runtime', '${{ matrix.rid }}',
+            '--channel', '${{ matrix.rid }}'
+          )
+          if ('${{ vars.SIGNING_ENABLED }}' -eq 'true') {
+            $packArgs += @('--azureTrustedSignFile', "$env:RUNNER_TEMP\signing-metadata.json")
+          } else {
+            Write-Host 'SIGNING_ENABLED is not true. The packages are not signed.'
+          }
+          vpk @packArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: releases-${{ matrix.rid }}
+          path: Releases
+
+  upload:
+    needs: pack
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: releases-*
+          path: Releases
+          merge-multiple: true
+
+      - name: Install vpk
+        run: dotnet tool install --global vpk --version ${{ env.VPK_VERSION }}
+
+      - name: Upload to GitHub Releases
+        shell: pwsh
+        run: |
+          foreach ($channel in 'win-x64', 'win-arm64') {
+            vpk upload github `
+              --repoUrl '${{ github.server_url }}/${{ github.repository }}' `
+              --token '${{ secrets.GITHUB_TOKEN }}' `
+              --channel $channel `
+              --merge `
+              --publish `
+              --releaseName 'TimeTwin ${{ github.ref_name }}' `
+              --tag '${{ github.ref_name }}'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

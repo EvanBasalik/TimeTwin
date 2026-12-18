@@ -1,0 +1,74 @@
+{
+  "formats": [
+    {
+      "id": 49166,
+      "name": "Object Descriptor",
+      "file": "00-Object_Descriptor.bin"
+    },
+    {
+      "id": 49156,
+      "name": "Rich Text Format",
+      "file": "01-Rich_Text_Format.bin"
+    },
+    {
+      "id": 49328,
+      "name": "HTML Format",
+      "file": "02-HTML_Format.bin"
+    },
+    {
+      "id": 13,
+      "name": "CF_UNICODETEXT",
+      "file": "03-CF_UNICODETEXT.bin"
+    },
+    {
+      "id": 1,
+      "name": "CF_TEXT",
+      "file": "04-CF_TEXT.bin"
+    },
+    {
+      "id": 7,
+      "name": "CF_OEMTEXT",
+      "file": "05-CF_OEMTEXT.bin"
+    },
+    {
+      "id": 16,
+      "name": "CF_LOCALE",
+      "file": "06-CF_LOCALE.bin"
+    },
+    {
+      "id": 49163,
+      "name": "Embed Source",
+      "file": "07-Embed_Source.bin"
+    },
+    {
+      "id": 49165,
+      "name": "Link Source",
+      "file": "08-Link_Source.bin"
+    },
+    {
+      "id": 49167,
+      "name": "Link Source Descriptor",
+      "file": "09-Link_Source_Descriptor.bin"
+    },
+    {
+      "id": 49345,
+      "name": "ObjectLink",
+      "file": "10-ObjectLink.bin"
+    },
+    {
+      "id": 49346,
+      "name": "Hyperlink",
+      "file": "11-Hyperlink.bin"
+    },
+    {
+      "id": 49347,
+      "name": "PNG",
+      "file": "12-PNG.bin"
+    },
+    {
+      "id": 14,
+      "name": "CF_ENHMETAFILE",
+      "file": "13-CF_ENHMETAFILE.bin"
+    }
+  ]
+}

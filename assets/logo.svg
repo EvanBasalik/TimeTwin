@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>TimeTwin</title>
+  <!-- The back clock: a ring that shows behind the front clock. -->
+  <path d="M129.2 224.8 A80 80 0 0 1 33.1 102.5" fill="none" stroke="#1F3A5F" stroke-width="22" stroke-linecap="round"/>
+  <!-- The front clock. -->
+  <circle cx="152" cy="108" r="96" fill="#0B7285"/>
+  <line x1="152" y1="108" x2="152" y2="50" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+  <line x1="152" y1="108" x2="196" y2="108" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+</svg>

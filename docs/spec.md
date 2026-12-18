@@ -29,6 +29,9 @@ Example, with US Eastern time:
   | Classic Outlook | `OUTLOOK.EXE` | Office (Word editor) |
   | New Outlook | `olk.exe` | WebView2 (Chromium) |
   | OneNote | `ONENOTE.EXE` | Office (OneNote) |
+  | PowerPoint | `POWERPNT.EXE` | Office (PowerPoint) |
+  | Slack | `slack.exe` | Electron (Chromium) |
+  | Zoom Workplace | `Zoom.exe` | Zoom (Qt) |
 
 - A cross-platform core library. The core has no Windows-specific code.
 
@@ -67,7 +70,7 @@ The app also adds the UTC time when the user types a time and zone in an allowli
 
 1. The keyboard hook keeps a buffer of the last 40 typed characters for the foreground window.
 2. A trigger key starts a check. The trigger keys are a space, comma, period, semicolon, closing bracket, `Tab`, and `Enter`.
-3. If the buffer does not end with a possible time and zone, the key passes through unchanged.
+3. If the buffer does not end with a time and zone, the key passes through unchanged. A quick check runs first. The full parse runs only when the quick check passes. A near-match that does not parse does not hold the key.
 4. If the buffer has a possible match, the app reads the text before the cursor through the UIA `TextPattern`.
 5. If the UIA text confirms the match, the app inserts the UTC text before the trigger key. Example: `2pm ET` then a space gives `2pm ET (19:00 UTC) `.
 6. If UIA is not available, the app uses the buffer text, but only when the buffer is in sync (see the rules below).
@@ -75,7 +78,9 @@ The app also adds the UTC time when the user types a time and zone in an allowli
 Rules:
 
 - The default behavior is automatic insert, with no prompt.
-- Insert the added text through the clipboard, with the same clipboard rules as section 3. One `Ctrl+Z` then removes the added text.
+- Type the added text as Unicode keys. Send it in one `SendInput` call, together with the trigger key and any keys held during the check. The text then arrives in one step. This path does not change the clipboard, and it does not wait for the target app to paste. `Ctrl+Z` removes the text as the app undoes typed text.
+- If the added text holds a control character, for example a line break, insert it through the clipboard, with the same clipboard rules as section 3. Some editors, for example Word and Teams, remove a space at the start of pasted text. Thus the app types the leading space as a key, then pastes the rest.
+- After a clipboard insert, replay held text keys directly. A held shortcut or navigation key waits for the clipboard restore. The restore runs in the background, and the next insert waits until it is complete.
 - For `Enter`, the app holds the key, inserts the text, and then sends `Enter`. In Teams and new Outlook, `Enter` can send the message. The UTC text must arrive first.
 - If the check takes more than 150 ms, let the trigger key through and do not insert text.
 - The buffer is out of sync after a mouse click, an arrow key, `Home`, `End`, `Page Up`, `Page Down`, or a focus change. Clear the buffer on each of these events.
@@ -104,12 +109,16 @@ The parser accepts these forms. Text that does not match stays unchanged.
 | Date, time, and zone | `Dec 18 9:30 AM ET`, `18 Dec 2026 14:00 CET`, `2026-12-18 14:00 ET` |
 | Time range and zone | `2-3pm ET`, `14:00–15:30 CET` |
 | UTC offset | `14:00 UTC-5`, `2pm GMT+1` |
+| Time and zone name | `2 pm Eastern`, `2pm eastern time`, `9am Pacific Standard Time`, `14:00 Central European Time` |
 
 Rules:
 
 - A time without a zone stays unchanged. The app does not guess the zone.
 - A numeric date such as `12/11` uses the date order from the OS locale. A setting can override this order.
 - For a time range, convert both ends: `2-3pm ET (19:00-20:00 UTC)`.
+- A UTC offset can be from -14:00 to +14:00, with minutes from 00 to 59. Text with a different offset, for example `UTC+14:30` or `GMT+5:60`, stays unchanged.
+- Only ASCII digits and the ASCII colon are in scope. Full-width digits, Arabic-Indic digits, and a full-width colon stay unchanged.
+- The app does not add a second UTC time. The check for an existing UTC time ignores case, so `19:00 utc` counts.
 
 ## 5. Date inference
 
@@ -182,7 +191,7 @@ A template sets the format of the added text. The user selects one template as t
 | Slash | `{original} / {utc} UTC{offset}` | `2:30 PM ET / 19:30 UTC` |
 
 - The UTC time always uses the 24-hour format.
-- The user can add a custom template in the settings file.
+- The user can add a custom template in the settings file. A custom template must start with `{original}` and can use only the placeholders `{utc}`, `{utcIso}`, `{offset}`, and `{others}`. If a template is not valid, the app uses the Brackets template.
 
 ## 10. Time zones
 
@@ -190,6 +199,7 @@ A template sets the format of the added text. The user selects one template as t
 - The home zone comes from the OS by default. The user can change it.
 - Abbreviations map to IANA IDs through a configurable table. Default entries: ET, EST, EDT, CT, CST, CDT, MT, MST, MDT, PT, PST, PDT, GMT, BST, CET, CEST, IST.
 - Some abbreviations have more than one meaning. CST can mean US Central or China Standard Time. IST can mean India or Irish Standard Time. The table sets one meaning for each abbreviation.
+- Zone names are also accepted: Eastern, Central, Mountain, and Pacific, each alone or with `Time`, `Standard Time`, or `Daylight Time`. Also Greenwich Mean Time, British Summer Time, Central European Time, Central European Summer Time, and India Standard Time. Names ignore case. A name acts the same as its abbreviation, for example `Eastern` as `ET`.
 - If the user writes `EST` in summer, treat it as `America/New_York` and apply DST. A setting can make the app use a fixed offset instead.
 - Support zones with 30-minute and 45-minute offsets, for example India (+5:30) and Nepal (+5:45).
 
@@ -218,7 +228,11 @@ The tray icon has three states: active, paused, and error.
 - Store settings in `%APPDATA%\TimeTwin\settings.json`.
 - The settings window has Export and Import buttons, to move settings to a different device.
 - Settings include the home zone, the allowlist, hotkeys, the default template, the dialog's target zones, the abbreviation table, and the update check.
-- If the file is not valid, the app uses the defaults, keeps a backup of the bad file, and shows a tray notification.
+- If the file is not valid, the app uses the defaults, keeps a backup of the bad file, and shows a tray notification. A file with a duplicate property name is not valid.
+- To open the settings window, use the tray menu, or start TimeTwin again. A second start does not start a second copy. It opens the settings window of the running copy.
+- **Hotkey editor:** Each hotkey shows its keys as key caps, with an edit (pencil) button. The edit button opens a dialog. The user pushes the new key combination, and the dialog shows it as key caps. The dialog accepts the Win key. Save keeps the new combination, Reset sets the default, and Cancel closes the dialog without a change. Enter, Esc, and Tab without a modifier operate the dialog and do not record.
+- **Allowlist editor:** The allowlist shows one process name in each row. The user can select a row and remove it, or type a name and add it. "Select running apps…" opens a list of the processes that run in the user session now. The user selects one or more processes and selects Add. The app adds their executable names and removes them from the list. The list stays open, so the user can add more apps. Done closes the list.
+- An empty allowlist entry does not match a process.
 
 ## 14. Accessibility
 
@@ -226,12 +240,13 @@ Target: Web Content Accessibility Guidelines (WCAG) 2.2, level AA, for all windo
 
 - **Keyboard:** All controls work without a mouse. The tab order follows the visual order. Focus is always visible.
 - **Screen readers:** Every control has an accessible name and role through Windows UI Automation. Test with Narrator and NVDA.
-- **Status updates:** The preview in the custom paste dialog uses a live region, so screen readers read each change.
-- **Contrast:** Text and controls meet a 4.5:1 contrast ratio. The app obeys Windows contrast themes.
+- **Status updates:** The preview in the custom paste dialog, the hotkey warning, and the "Added" text in the app picker use live regions. Screen readers read each change.
+- **Contrast:** Text and controls meet a 4.5:1 contrast ratio. The app obeys Windows contrast themes. In a contrast theme, secondary text is not dimmed, and the key caps use the theme highlight colors. Error text uses the theme error color. The key-cap text is black or white, whichever has the higher contrast with the accent color.
+- **Timing:** A notification closes after 6 seconds. It stays open while the pointer is on it or a control in it has focus.
 - **Text size:** The app obeys the Windows text-size setting up to 225%, with no cut text.
 - **Color:** Color is never the only signal. The tray-icon states also differ in shape.
 - **Motion:** No animation. If animation is added later, obey the Windows setting that turns animation off.
-- **Feedback:** An optional sound or notification can confirm each change. Both are off by default.
+- **Feedback:** An optional sound or notification can confirm each change. Both are off by default. The sound is a short, quiet two-note tick, not the Windows default beep.
 - **Hotkeys:** The user can change every hotkey, including a change to a hotkey that uses one hand.
 
 ## 15. Logo and icons
@@ -239,8 +254,11 @@ Target: Web Content Accessibility Guidelines (WCAG) 2.2, level AA, for all windo
 - Keep the logo source as an SVG file in the repository.
 - Export a multi-size ICO file: 16, 20, 24, 32, 40, 48, 64, and 256 pixels.
 - Make tray-icon variants for the light theme, the dark theme, and high-contrast themes.
-- Make tray-icon variants for the active, paused, and error states.
+- The light and dark tray icons use the color logo. The dark variant uses a lighter blue for the back clock.
+- The high-contrast tray icons use a single-color glyph with a black halo.
+- Make tray-icon variants for the active, paused, and error states. A badge on the logo shows the paused and error states.
 - The icon must be clear at 16 pixels and at 200% display scaling.
+- The installer shows a splash image (`assets/installer/splash.png`) and adds one Start menu shortcut. It adds no desktop shortcut.
 
 ## 16. Privacy and security
 

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>TimeTwin active</title>
+  <!-- The back clock: a ring. The cut circle below opens a gap between it and the front clock. -->
+  <circle cx="11" cy="21" r="9" fill="none" stroke="currentColor" stroke-width="3.5"/>
+  <circle cx="19.5" cy="12.5" r="13.25" fill="currentColor" data-cut="true"/>
+  <!-- The front clock: a solid disc with the hands cut out. -->
+  <circle cx="19.5" cy="12.5" r="11" fill="currentColor"/>
+  <line x1="19.5" y1="12.5" x2="19.5" y2="6" stroke="currentColor" stroke-width="3" stroke-linecap="round" data-cut="true"/>
+  <line x1="19.5" y1="12.5" x2="24.5" y2="12.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" data-cut="true"/>
+</svg>

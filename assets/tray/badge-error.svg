@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>TimeTwin error badge</title>
+  <!-- The cut circle opens a gap between the badge and the logo below it. -->
+  <circle cx="24" cy="24" r="9" fill="#000000" data-cut="true"/>
+  <circle cx="24" cy="24" r="7.25" fill="#C42B1C"/>
+  <line x1="24" y1="20" x2="24" y2="24.5" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="24" cy="28" r="1.4" fill="#FFFFFF"/>
+</svg>
