@@ -322,6 +322,9 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
 
         _tray = new TrayIcon { Menu = menu, IsVisible = true };
         _tray.Clicked += (_, _) => ShowSettings();
+
+        // Avalonia 12 creates the native icon only when the tray icon is attached to the application.
+        TrayIcon.SetIcons(Avalonia.Application.Current!, [_tray]);
         UpdateMenu();
     }
 
