@@ -138,10 +138,12 @@ internal sealed record RunningApp(string ProcessName, string Title, bool HasWind
 /// <summary>Lists the apps that run now, so that the user can add them to the allowlist.</summary>
 internal sealed class ProcessPickerDialog : Window
 {
+    // A fixed width. The list realizes only the visible rows, so a content width changes as you scroll.
+    private const double ListWidth = 520;
     private readonly IReadOnlyCollection<string> _existing;
-    private readonly TextBox _filter = new() { PlaceholderText = "Type to filter", MinWidth = 420 };
+    private readonly TextBox _filter = new() { PlaceholderText = "Type to filter", Width = ListWidth };
     private readonly CheckBox _all = Ui.Check("Show background processes too", false);
-    private readonly ListBox _list = new() { SelectionMode = SelectionMode.Multiple, Height = 320, MinWidth = 420 };
+    private readonly ListBox _list = new() { SelectionMode = SelectionMode.Multiple, Height = 320, Width = ListWidth };
     private readonly Button _add;
     private IReadOnlyList<RunningApp> _apps = [];
 
@@ -157,8 +159,8 @@ internal sealed class ProcessPickerDialog : Window
             Margin = new Thickness(0, 2),
             Children =
             {
-                new TextBlock { Text = app?.ProcessName, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = app?.Title, Opacity = 0.75, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 520 },
+                new TextBlock { Text = app?.ProcessName, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = app?.Title, Opacity = 0.75, TextTrimming = TextTrimming.CharacterEllipsis },
             },
         });
         AutomationProperties.SetName(_filter, "Filter the apps");
@@ -192,7 +194,7 @@ internal sealed class ProcessPickerDialog : Window
                 {
                     Text = "Select one or more apps. Apps that are on the allowlist now do not show.",
                     TextWrapping = TextWrapping.Wrap,
-                    MaxWidth = 520,
+                    Width = ListWidth,
                 },
                 _filter,
                 _list,
