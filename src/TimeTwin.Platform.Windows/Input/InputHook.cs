@@ -31,6 +31,13 @@ public sealed class InputHook : IDisposable
     /// <summary>Handles a key. Returns true to block the key.</summary>
     public Func<KeyStroke, bool>? KeyHandler { get; set; }
 
+    /// <summary>
+    /// When set, gets each key before the other handlers, as a virtual-key code and a key-up flag.
+    /// Returns true to block the key. The hotkey dialog uses this to record keys such as Win+T, which
+    /// Windows uses before an app can see them.
+    /// </summary>
+    public Func<int, bool, bool>? Recorder { get; set; }
+
     /// <summary>Handles a paste chord. Returns true to block the key.</summary>
     public Func<PasteChord, bool>? PasteHandler { get; set; }
 
@@ -108,6 +115,11 @@ public sealed class InputHook : IDisposable
     {
         var vk = (int)data.vkCode;
         var keyUp = (data.flags & Win32.LLKHF_UP) != 0;
+        if (Recorder is { } recorder)
+        {
+            return recorder(vk, keyUp);
+        }
+
         var extended = (data.flags & Win32.LLKHF_EXTENDED) != 0;
         var modifiers = ModifierState.Current();
 

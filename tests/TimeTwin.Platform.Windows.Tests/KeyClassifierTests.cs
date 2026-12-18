@@ -123,4 +123,79 @@ public class HotkeyTests
     [InlineData("Ctrl+Banana")]
     [InlineData("Ctrl+F25")]
     public void RejectsHotkeysThatAreNotValid(string text) => Assert.False(Hotkey.TryParse(text, out _));
+
+    [Theory]
+    [InlineData("shift+alt+ctrl+win+t", "Win+Ctrl+Alt+Shift+T")]
+    [InlineData("Win+Ctrl+=", "Win+Ctrl+=")]
+    [InlineData("Ctrl+Ins", "Ctrl+Insert")]
+    [InlineData("Alt+f9", "Alt+F9")]
+    public void FormatsInPowerToysOrderAndParsesAgain(string text, string expected)
+    {
+        Assert.True(Hotkey.TryParse(text, out var hotkey));
+        Assert.Equal(expected, hotkey!.ToString());
+        Assert.True(Hotkey.TryParse(hotkey.ToString(), out var again));
+        Assert.Equal(hotkey, again);
+    }
+
+    [Theory]
+    [InlineData(0xA2, 0x0002u)]
+    [InlineData(0x5C, 0x0008u)]
+    [InlineData(0xA1, 0x0004u)]
+    [InlineData(0x41, 0u)]
+    public void FindsTheModifierOfAKey(int vk, uint modifier) => Assert.Equal(modifier, Hotkey.ModifierOf(vk));
+
+    [Fact]
+    public void HasNoNameForAKeyThatAHotkeyCannotUse() => Assert.Null(Hotkey.KeyName(0x14));
+}
+
+public class HotkeyRecorderTests
+{
+    private static void Press(HotkeyRecorder recorder, params int[] keys)
+    {
+        foreach (var vk in keys)
+        {
+            Assert.True(recorder.Handle(vk, keyUp: false, out _));
+        }
+
+        foreach (var vk in keys.Reverse())
+        {
+            Assert.True(recorder.Handle(vk, keyUp: true, out _));
+        }
+    }
+
+    [Fact]
+    public void RecordsAWinCombinationAndBlocksEveryKey()
+    {
+        var recorder = new HotkeyRecorder();
+        Press(recorder, 0x5B, 0xA2, 0xBB);
+
+        Assert.Equal("Win+Ctrl+=", string.Join("+", Hotkey.Split(recorder.Modifiers, (uint?)recorder.Key)));
+    }
+
+    [Fact]
+    public void ANewCombinationReplacesTheLastOne()
+    {
+        var recorder = new HotkeyRecorder();
+        Press(recorder, 0xA2, 0xA4, 0x54);
+        Assert.True(recorder.Handle(0xA0, keyUp: false, out var changed));
+
+        Assert.True(changed);
+        Assert.Equal(0x0004u, recorder.Modifiers); // MOD_SHIFT
+        Assert.Null(recorder.Key);
+    }
+
+    [Theory]
+    [InlineData(0x0D)]
+    [InlineData(0x1B)]
+    [InlineData(0x09)]
+    public void LetsDialogKeysGoThroughOnlyWithoutAModifier(int vk)
+    {
+        var recorder = new HotkeyRecorder();
+        Assert.False(recorder.Handle(vk, keyUp: false, out var changed));
+        Assert.False(changed);
+
+        Assert.True(recorder.Handle(0xA2, keyUp: false, out _));
+        Assert.True(recorder.Handle(vk, keyUp: false, out _));
+        Assert.Equal(vk, recorder.Key);
+    }
 }

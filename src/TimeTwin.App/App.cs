@@ -26,6 +26,7 @@ public sealed class App : Application
             _host = new AppHost(desktop);
             desktop.Exit += (_, _) => _host.Dispose();
             _host.Start();
+            ListenForShowSettings(_host);
 
             if (PlatformSettings is { } platform)
             {
@@ -38,6 +39,34 @@ public sealed class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static void ListenForShowSettings(AppHost host)
+    {
+        if (Program.ShowSettingsRequest is not { } request)
+        {
+            return;
+        }
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                while (request.WaitOne())
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(host.ShowSettings);
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // The app closes.
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "TimeTwin show settings",
+        };
+        thread.Start();
     }
 
     /// <summary>

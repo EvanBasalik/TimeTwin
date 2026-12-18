@@ -30,10 +30,10 @@ internal sealed class SettingsWindow : Window
     private readonly CheckBox _sound = Ui.Check("Play a sound after each change", false);
     private readonly CheckBox _notify = Ui.Check("Show a notification after each change", false);
     private readonly CheckBox _logs = Ui.Check("Write diagnostic logs (events and errors only, no clipboard text)", false);
-    private readonly TextBox _customPasteKey = new() { MinWidth = 220 };
-    private readonly TextBox _rawPasteKey = new() { MinWidth = 220 };
-    private readonly TextBox _convertKey = new() { MinWidth = 220 };
-    private readonly TextBox _allowlist = MultiLine();
+    private readonly HotkeyEditor _customPasteKey;
+    private readonly HotkeyEditor _rawPasteKey;
+    private readonly HotkeyEditor _convertKey;
+    private readonly AllowlistEditor _allowlist = new();
     private readonly TextBox _targets = MultiLine();
     private readonly TextBox _abbreviations = MultiLine();
     private readonly TextBlock _status = Ui.Status(AutomationLiveSetting.Assertive);
@@ -42,6 +42,13 @@ internal sealed class SettingsWindow : Window
     public SettingsWindow(AppHost host)
     {
         _host = host;
+        var defaults = new HotkeySettings();
+        _customPasteKey = new HotkeyEditor(host, "Custom paste", defaults.CustomPaste);
+        _rawPasteKey = new HotkeyEditor(host, "Raw paste", defaults.RawPaste);
+        _convertKey = new HotkeyEditor(host, "Convert", defaults.Convert);
+        _customPasteKey.Others = () => [("Raw paste", _rawPasteKey.Value), ("Convert", _convertKey.Value)];
+        _rawPasteKey.Others = () => [("Custom paste", _customPasteKey.Value), ("Convert", _convertKey.Value)];
+        _convertKey.Others = () => [("Custom paste", _customPasteKey.Value), ("Raw paste", _rawPasteKey.Value)];
         Ui.ApplyDefaults(this, "TimeTwin settings");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         MaxWidth = 760 * (FontSize / Ui.BaseFontSize);
@@ -70,12 +77,12 @@ internal sealed class SettingsWindow : Window
                 _inlinePaste,
                 _typed,
                 _fixedOffset,
-                Ui.Field("Allowlisted apps", _allowlist, "One process name on each line, for example WINWORD.EXE."),
+                Ui.Field("Allowlisted apps", _allowlist, "TimeTwin adds UTC automatically only in these apps. Select apps that run now, or type a process name such as WINWORD.EXE."),
 
                 Ui.Heading("Hotkeys"),
                 new TextBlock
                 {
-                    Text = "Type a hotkey such as Ctrl+Alt+Shift+V. A hotkey can use one hand, for example Ctrl+F9. Do not use Ctrl+Alt+V, because Office uses it.",
+                    Text = "Select the edit button, then press the new keys. A hotkey can use one hand, for example Ctrl+F9.",
                     TextWrapping = TextWrapping.Wrap,
                 },
                 Ui.Field("Custom paste hotkey", _customPasteKey),
@@ -174,11 +181,11 @@ internal sealed class SettingsWindow : Window
         _notify.IsChecked = settings.FeedbackNotification;
         _logs.IsChecked = settings.DiagnosticLogs;
 
-        _customPasteKey.Text = settings.Hotkeys.CustomPaste;
-        _rawPasteKey.Text = settings.Hotkeys.RawPaste;
-        _convertKey.Text = settings.Hotkeys.Convert;
+        _customPasteKey.Value = settings.Hotkeys.CustomPaste;
+        _rawPasteKey.Value = settings.Hotkeys.RawPaste;
+        _convertKey.Value = settings.Hotkeys.Convert;
 
-        _allowlist.Text = string.Join(Environment.NewLine, settings.Allowlist);
+        _allowlist.Items = settings.Allowlist;
         _targets.Text = string.Join(Environment.NewLine, settings.DialogTargetZones);
         _abbreviations.Text = string.Join(Environment.NewLine, settings.Abbreviations.Select(FormatAbbreviation));
     }
@@ -190,9 +197,9 @@ internal sealed class SettingsWindow : Window
 
         var hotkeys = new HotkeySettings
         {
-            CustomPaste = (_customPasteKey.Text ?? string.Empty).Trim(),
-            RawPaste = (_rawPasteKey.Text ?? string.Empty).Trim(),
-            Convert = (_convertKey.Text ?? string.Empty).Trim(),
+            CustomPaste = _customPasteKey.Value.Trim(),
+            RawPaste = _rawPasteKey.Value.Trim(),
+            Convert = _convertKey.Value.Trim(),
         };
         CheckHotkey("Custom paste", hotkeys.CustomPaste, errors);
         CheckHotkey("Raw paste", hotkeys.RawPaste, errors);
@@ -246,7 +253,7 @@ internal sealed class SettingsWindow : Window
             FeedbackNotification = _notify.IsChecked == true,
             DiagnosticLogs = _logs.IsChecked == true,
             Hotkeys = hotkeys,
-            Allowlist = Lines(_allowlist.Text),
+            Allowlist = [.. _allowlist.Items],
             DialogTargetZones = targets,
             Abbreviations = abbreviations,
         };

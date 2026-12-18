@@ -169,6 +169,30 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
     public void SaveDialogTargets(IReadOnlyList<string> zones) =>
         ApplySettings(_settings with { DialogTargetZones = zones.Where(z => z != ZoneCatalog.UtcId).ToArray() });
 
+    /// <summary>True if the keyboard hook runs, so that the hotkey dialog can record keys.</summary>
+    public bool CanRecordKeys => _hook.IsInstalled;
+
+    public void LogError(string message, Exception ex) => _diagnostics.Error(message, ex);
+
+    /// <summary>
+    /// Sends all keys to the recorder, and removes the hotkeys so that a press does not run an action.
+    /// Call with null to stop. Then the hotkeys register again.
+    /// </summary>
+    public void SetKeyRecorder(Func<int, bool, bool>? recorder)
+    {
+        _hook.Recorder = recorder;
+        if (recorder is not null)
+        {
+            _hotkeys.Unregister(CustomPasteHotkeyId);
+            _hotkeys.Unregister(RawPasteHotkeyId);
+            _hotkeys.Unregister(ConvertHotkeyId);
+        }
+        else if (_tray is not null)
+        {
+            RegisterHotkeys();
+        }
+    }
+
     public void Changed(string summary)
     {
         var settings = _settings;
@@ -421,7 +445,7 @@ internal sealed class AppHost : IFeatureState, IChangeFeedback, IDisposable
         _customPasteWindow.Activate();
     }
 
-    private void ShowSettings()
+    public void ShowSettings()
     {
         if (_settingsWindow is not null)
         {

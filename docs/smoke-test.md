@@ -57,6 +57,10 @@ Do these steps in each app on the allowlist.
 4. Open **Settings**, change the default template to **Zulu**, and save. Make sure that a paste gives `(19:30Z)`.
 5. Export the settings, change a value, then import the file. Make sure that the value comes back.
 6. Write `{` to `%APPDATA%\TimeTwin\settings.json`, then start TimeTwin. Make sure that a notification shows, and that a backup of the bad file exists.
+7. While TimeTwin runs, start `TimeTwin.exe` again. Make sure that the settings window opens, and that only one TimeTwin process runs.
+8. In **Settings**, select the pencil button next to **Convert**. Push `Win+Shift+U`. Make sure that the dialog shows the key caps `Win`, `Shift`, and `U`. Select **Save**, then **Save** in the settings window. Make sure that `Win+Shift+U` converts a time.
+9. Open the hotkey dialog again and select **Reset**. Make sure that the dialog shows the default hotkey.
+10. Select **Select running apps…**. Select Notepad, then select **Add**. Make sure that `Notepad.exe` shows in the allowlist. Select it and select **Remove**.
 
 ## Accessibility
 
