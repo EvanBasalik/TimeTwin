@@ -124,11 +124,7 @@ internal sealed class AllowlistEditor : StackPanel
             return;
         }
 
-        var selected = await new ProcessPickerDialog(_items).ShowDialog<IReadOnlyList<string>?>(owner);
-        foreach (var name in selected ?? [])
-        {
-            Add(name);
-        }
+        await new ProcessPickerDialog(_items, Add).ShowDialog(owner);
     }
 }
 
@@ -141,15 +137,18 @@ internal sealed class ProcessPickerDialog : Window
     // A fixed width. The list realizes only the visible rows, so a content width changes as you scroll.
     private const double ListWidth = 520;
     private readonly IReadOnlyCollection<string> _existing;
+    private readonly Action<string> _onAdd;
+    private readonly TextBlock _status = new() { Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _filter = new() { PlaceholderText = "Type to filter", Width = ListWidth };
     private readonly CheckBox _all = Ui.Check("Show background processes too", false);
     private readonly ListBox _list = new() { SelectionMode = SelectionMode.Multiple, Height = 320, Width = ListWidth };
     private readonly Button _add;
     private IReadOnlyList<RunningApp> _apps = [];
 
-    public ProcessPickerDialog(IReadOnlyCollection<string> existing)
+    public ProcessPickerDialog(IReadOnlyCollection<string> existing, Action<string> onAdd)
     {
         _existing = existing;
+        _onAdd = onAdd;
         Ui.ApplyDefaults(this, "Select running apps");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
@@ -166,11 +165,11 @@ internal sealed class ProcessPickerDialog : Window
         AutomationProperties.SetName(_filter, "Filter the apps");
         AutomationProperties.SetName(_list, "Running apps");
 
-        _add = Ui.Button("Add", () => Close(_list.SelectedItems?.Cast<RunningApp>().Select(a => a.ProcessName).ToList()));
+        _add = Ui.Button("Add", () => AddApps(_list.SelectedItems?.Cast<RunningApp>().ToList() ?? []));
         _add.IsDefault = true;
         _add.IsEnabled = false;
-        var cancel = Ui.Button("Cancel", () => Close(null));
-        cancel.IsCancel = true;
+        var done = Ui.Button("Done", Close);
+        done.IsCancel = true;
         var refresh = Ui.Button("Refresh", Reload);
 
         _filter.TextChanged += (_, _) => ApplyFilter();
@@ -180,7 +179,7 @@ internal sealed class ProcessPickerDialog : Window
         {
             if (_list.SelectedItem is RunningApp app)
             {
-                Close(new List<string> { app.ProcessName });
+                AddApps([app]);
             }
         };
 
@@ -192,25 +191,55 @@ internal sealed class ProcessPickerDialog : Window
             {
                 new TextBlock
                 {
-                    Text = "Select one or more apps. Apps that are on the allowlist now do not show.",
+                    Text = "Select one or more apps, then select Add. Added apps go off this list. Select Done when you finish.",
                     TextWrapping = TextWrapping.Wrap,
                     Width = ListWidth,
                 },
                 _filter,
                 _list,
                 _all,
-                new StackPanel
+                new DockPanel
                 {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Spacing = 8,
-                    Children = { refresh, _add, cancel },
+                    Width = ListWidth,
+                    Children =
+                    {
+                        Docked(new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            Spacing = 8,
+                            Children = { refresh, _add, done },
+                        }),
+                        _status,
+                    },
                 },
             },
         };
 
         Reload();
         Opened += (_, _) => _filter.Focus();
+    }
+
+    private static Control Docked(Control control)
+    {
+        DockPanel.SetDock(control, Dock.Right);
+        return control;
+    }
+
+    private void AddApps(IReadOnlyList<RunningApp> apps)
+    {
+        if (apps.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var app in apps)
+        {
+            _onAdd(app.ProcessName);
+        }
+
+        _status.Text = apps.Count == 1 ? $"Added {apps[0].ProcessName}" : $"Added {apps.Count} apps";
+        ApplyFilter();
+        _filter.Focus();
     }
 
     private void Reload()

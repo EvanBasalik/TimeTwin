@@ -60,7 +60,7 @@ Do these steps in each app on the allowlist.
 7. While TimeTwin runs, start `TimeTwin.exe` again. Make sure that the settings window opens, and that only one TimeTwin process runs.
 8. In **Settings**, select the pencil button next to **Convert**. Push `Win+Shift+U`. Make sure that the dialog shows the key caps `Win`, `Shift`, and `U`. Select **Save**, then **Save** in the settings window. Make sure that `Win+Shift+U` converts a time.
 9. Open the hotkey dialog again and select **Reset**. Make sure that the dialog shows the default hotkey.
-10. Select **Select running apps…**. Select Notepad, then select **Add**. Make sure that `Notepad.exe` shows in the allowlist. Select it and select **Remove**.
+10. Select **Select running apps…**. Select Notepad, then select **Add**. Make sure that the list stays open and Notepad goes off the list. Select **Done**. Make sure that `Notepad.exe` shows in the allowlist. Select it and select **Remove**.
 
 ## Accessibility
 

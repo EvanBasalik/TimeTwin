@@ -228,7 +228,7 @@ The tray icon has three states: active, paused, and error.
 - If the file is not valid, the app uses the defaults, keeps a backup of the bad file, and shows a tray notification. A file with a duplicate property name is not valid.
 - To open the settings window, use the tray menu, or start TimeTwin again. A second start does not start a second copy. It opens the settings window of the running copy.
 - **Hotkey editor:** Each hotkey shows its keys as key caps, with an edit (pencil) button. The edit button opens a dialog. The user pushes the new key combination, and the dialog shows it as key caps. The dialog accepts the Win key. Save keeps the new combination, Reset sets the default, and Cancel closes the dialog without a change. Enter, Esc, and Tab without a modifier operate the dialog and do not record.
-- **Allowlist editor:** The allowlist shows one process name in each row. The user can select a row and remove it, or type a name and add it. "Select running apps…" opens a list of the processes that run in the user session now. The user selects one or more processes, and the app adds their executable names.
+- **Allowlist editor:** The allowlist shows one process name in each row. The user can select a row and remove it, or type a name and add it. "Select running apps…" opens a list of the processes that run in the user session now. The user selects one or more processes and selects Add. The app adds their executable names and removes them from the list. The list stays open, so the user can add more apps. Done closes the list.
 - An empty allowlist entry does not match a process.
 
 ## 14. Accessibility
