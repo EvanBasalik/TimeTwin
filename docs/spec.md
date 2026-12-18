@@ -29,6 +29,9 @@ Example, with US Eastern time:
   | Classic Outlook | `OUTLOOK.EXE` | Office (Word editor) |
   | New Outlook | `olk.exe` | WebView2 (Chromium) |
   | OneNote | `ONENOTE.EXE` | Office (OneNote) |
+  | PowerPoint | `POWERPNT.EXE` | Office (PowerPoint) |
+  | Slack | `slack.exe` | Electron (Chromium) |
+  | Zoom Workplace | `Zoom.exe` | Zoom (Qt) |
 
 - A cross-platform core library. The core has no Windows-specific code.
 

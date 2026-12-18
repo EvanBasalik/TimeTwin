@@ -86,7 +86,7 @@ public sealed class SettingsTests : IDisposable
     {
         var settings = new AppSettings();
 
-        Assert.Equal(["WINWORD.EXE", "ms-teams.exe", "OUTLOOK.EXE", "olk.exe", "ONENOTE.EXE"], settings.Allowlist);
+        Assert.Equal(["WINWORD.EXE", "ms-teams.exe", "OUTLOOK.EXE", "olk.exe", "ONENOTE.EXE", "POWERPNT.EXE", "slack.exe", "Zoom.exe"], settings.Allowlist);
         Assert.Equal("Ctrl+Alt+Shift+V", settings.Hotkeys.CustomPaste);
         Assert.Equal("Ctrl+Alt+Shift+R", settings.Hotkeys.RawPaste);
         Assert.Equal("Ctrl+Alt+Shift+T", settings.Hotkeys.Convert);

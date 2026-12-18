@@ -36,7 +36,7 @@ Unsigned builds cause a Microsoft Defender SmartScreen warning. To run an unsign
 | Custom paste dialog | Lets you set the date, the time, the zones, and the format, then inserts the text. | All apps |
 | Raw paste | Pastes the clipboard with no change. | All apps |
 
-The default allowlist is `WINWORD.EXE`, `ms-teams.exe`, `OUTLOOK.EXE`, `olk.exe`, and `ONENOTE.EXE`.
+The default allowlist is `WINWORD.EXE`, `ms-teams.exe`, `OUTLOOK.EXE`, `olk.exe`, `ONENOTE.EXE`, `POWERPNT.EXE`, `slack.exe`, and `Zoom.exe`.
 
 Inline paste keeps rich text. One `Ctrl+Z` in the target app removes the paste or the added text. After the paste, TimeTwin puts your original clipboard content back.
 

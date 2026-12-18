@@ -28,6 +28,7 @@ public sealed record AppSettings
     public static IReadOnlyList<string> DefaultAllowlist { get; } =
     [
         "WINWORD.EXE", "ms-teams.exe", "OUTLOOK.EXE", "olk.exe", "ONENOTE.EXE",
+        "POWERPNT.EXE", "slack.exe", "Zoom.exe",
     ];
 
     public int Version { get; init; } = CurrentVersion;
