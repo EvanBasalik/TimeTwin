@@ -49,7 +49,7 @@ public static class KeyClassifier
     public const int VkRControl = 0xA3;
     public const int VkLMenu = 0xA4;
     public const int VkRMenu = 0xA5;
-    public const int VkPacket = 0xE7;
+    public const int VkPacket = KeyStroke.UnicodeVirtualKey;
 
     public static bool IsModifier(int vk) => vk is VkShift or VkControl or VkMenu or VkLWin or VkRWin
         or VkLShift or VkRShift or VkLControl or VkRControl or VkLMenu or VkRMenu

@@ -67,7 +67,7 @@ The app also adds the UTC time when the user types a time and zone in an allowli
 
 1. The keyboard hook keeps a buffer of the last 40 typed characters for the foreground window.
 2. A trigger key starts a check. The trigger keys are a space, comma, period, semicolon, closing bracket, `Tab`, and `Enter`.
-3. If the buffer does not end with a possible time and zone, the key passes through unchanged.
+3. If the buffer does not end with a time and zone, the key passes through unchanged. A quick check runs first. The full parse runs only when the quick check passes. A near-match that does not parse does not hold the key.
 4. If the buffer has a possible match, the app reads the text before the cursor through the UIA `TextPattern`.
 5. If the UIA text confirms the match, the app inserts the UTC text before the trigger key. Example: `2pm ET` then a space gives `2pm ET (19:00 UTC) `.
 6. If UIA is not available, the app uses the buffer text, but only when the buffer is in sync (see the rules below).
@@ -75,8 +75,9 @@ The app also adds the UTC time when the user types a time and zone in an allowli
 Rules:
 
 - The default behavior is automatic insert, with no prompt.
-- Insert the added text through the clipboard, with the same clipboard rules as section 3. Some editors, for example Word and Teams, remove a space at the start of pasted text. Thus the app types the leading space as a key, then pastes the rest. Two `Ctrl+Z` presses then remove the added text.
-- Replay the held keys directly after the paste. Do not wait for the clipboard restore. The restore runs in the background, and the next insert waits until it is complete.
+- Type the added text as Unicode keys. Send it in one `SendInput` call, together with the trigger key and any keys held during the check. The text then arrives in one step. This path does not change the clipboard, and it does not wait for the target app to paste. `Ctrl+Z` removes the text as the app undoes typed text.
+- If the added text holds a control character, for example a line break, insert it through the clipboard, with the same clipboard rules as section 3. Some editors, for example Word and Teams, remove a space at the start of pasted text. Thus the app types the leading space as a key, then pastes the rest.
+- After a clipboard insert, replay held text keys directly. A held shortcut or navigation key waits for the clipboard restore. The restore runs in the background, and the next insert waits until it is complete.
 - For `Enter`, the app holds the key, inserts the text, and then sends `Enter`. In Teams and new Outlook, `Enter` can send the message. The UTC text must arrive first.
 - If the check takes more than 150 ms, let the trigger key through and do not insert text.
 - The buffer is out of sync after a mouse click, an arrow key, `Home`, `End`, `Page Up`, `Page Down`, or a focus change. Clear the buffer on each of these events.

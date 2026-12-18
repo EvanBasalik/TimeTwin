@@ -43,4 +43,17 @@ public readonly record struct KeyStroke(
         new(IsTriggerCharacter(c) ? KeyKind.Trigger : KeyKind.Character, c, vk, 0, up, false);
 
     public static KeyStroke Of(KeyKind kind, int vk = 0, bool up = false) => new(kind, '\0', vk, 0, up, false);
+
+    /// <summary>The Windows <c>VK_PACKET</c> code. A key with this code sends <see cref="ScanCode"/> as a Unicode character.</summary>
+    public const int UnicodeVirtualKey = 0xE7;
+
+    /// <summary>Makes a key-down and key-up pair for each character, sent as Unicode input.</summary>
+    public static IEnumerable<KeyStroke> UnicodeText(string text)
+    {
+        foreach (var c in text)
+        {
+            yield return new KeyStroke(KeyKind.Character, c, UnicodeVirtualKey, c, IsKeyUp: false, IsExtended: false);
+            yield return new KeyStroke(KeyKind.Character, c, UnicodeVirtualKey, c, IsKeyUp: true, IsExtended: false);
+        }
+    }
 }

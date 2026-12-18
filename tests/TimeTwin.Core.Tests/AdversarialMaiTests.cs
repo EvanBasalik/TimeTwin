@@ -224,18 +224,18 @@ public class AdversarialMaiTypingTests
 
         Assert.True(controller.OnKey(KeyStroke.Char(' ')));
         await controller.LastCheck;
-        Assert.Equal(["insert: (19:00 UTC)", "replay: "], fakes.Log);
+        Assert.Equal(["replay: (19:00 UTC) "], fakes.Log);
     }
 
     [Fact]
-    public void TriggerAfterUnrelatedDigit_IsNotBlockedForever()
+    public void TriggerAfterUnrelatedDigit_IsNotBlocked()
     {
         var fakes = new Fakes();
         var controller = Create(fakes);
         Type(controller, "invoice 123 ABC");
 
-        Assert.True(controller.OnKey(KeyStroke.Char(' ')));
-        Assert.NotNull(controller.LastCheck);
+        Assert.False(controller.OnKey(KeyStroke.Char(' ')));
+        Assert.Empty(fakes.Log);
     }
 
     private static TypedTimeController Create(Fakes fakes) =>

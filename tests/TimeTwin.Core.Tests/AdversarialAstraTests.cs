@@ -205,7 +205,7 @@ public class AdversarialAstraTests
         }
         r.Result.SetResult(null);
         await c.LastCheck;
-        Assert.DoesNotContain(f.Log, x => x.StartsWith("insert:", StringComparison.Ordinal));
+        Assert.DoesNotContain(f.Log, x => x.Contains("UTC", StringComparison.Ordinal));
         if (reason != "focus") Assert.Contains("replay: ", f.Log);
     }
 

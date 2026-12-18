@@ -133,7 +133,11 @@ public sealed class TypedTimeController
 
     private bool OnTrigger(KeyStroke trigger)
     {
-        if (!Parsing.TimeParser.MightEndWithTimeAndZone(_buffer.Span) || !_features.IsAllowlisted(_foreground.ProcessName))
+        // The quick check needs no string. The full parse runs on a hit only, and takes microseconds.
+        // A near-match that is not a full match must not hold the key.
+        if (!Parsing.TimeParser.MightEndWithTimeAndZone(_buffer.Span) ||
+            !_features.IsAllowlisted(_foreground.ProcessName) ||
+            !BufferMatches(_buffer.Text))
         {
             _buffer.Append(trigger.Character);
             return false;
@@ -145,6 +149,19 @@ public sealed class TypedTimeController
         var generation = _generation;
         LastCheck = Task.Run(() => CompleteAsync(text, trigger, generation));
         return true;
+    }
+
+    private bool BufferMatches(string text)
+    {
+        try
+        {
+            return FindAtEnd(_engine(), text, _options()) is not null;
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Error("Typed-time parse failed. The trigger key goes through unchanged.", ex);
+            return false;
+        }
     }
 
     /// <summary>True if the check can still insert text: no reset, pause, or focus change happened.</summary>
@@ -164,6 +181,8 @@ public sealed class TypedTimeController
     private async Task CompleteAsync(string bufferText, KeyStroke trigger, int generation)
     {
         string? suffix = null;
+        string? typed = null;
+        var pasted = false;
         try
         {
             using var cts = new CancellationTokenSource(CheckBudget);
@@ -187,36 +206,76 @@ public sealed class TypedTimeController
 
             if (suffix is not null)
             {
-                await _inserter.InsertAsync(suffix).ConfigureAwait(false);
+                if (CanType(suffix))
+                {
+                    typed = suffix;
+                }
+                else
+                {
+                    await _inserter.InsertAsync(suffix).ConfigureAwait(false);
+                    pasted = true;
+                }
+
                 _feedback.Changed("Added UTC time");
             }
         }
         catch (Exception ex)
         {
             _diagnostics.Error("Typed-time check failed.", ex);
-            suffix = null;
+            typed = null;
+            pasted = false;
         }
         finally
         {
-            await ReleaseAsync(trigger, inserted: suffix is not null).ConfigureAwait(false);
+            await ReleaseAsync(trigger, typed, pasted).ConfigureAwait(false);
         }
     }
 
-    private async Task ReleaseAsync(KeyStroke trigger, bool inserted)
+    /// <summary>
+    /// True if the text can go as Unicode keys. Typed keys are faster than a paste: they go in one
+    /// <c>SendInput</c> call with the trigger key, with no clipboard change and no paste delay in the target app.
+    /// A control character (for example a line break) does not type the same in all apps, so it uses the clipboard.
+    /// </summary>
+    internal static bool CanType(string text)
     {
+        foreach (var c in text)
+        {
+            if (char.IsControl(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private async Task ReleaseAsync(KeyStroke trigger, string? typed, bool pasted)
+    {
+        var inserted = typed is not null || pasted;
         List<KeyStroke> toSend = [trigger];
+        IEnumerable<KeyStroke> prefix = typed is null ? [] : KeyStroke.UnicodeText(typed);
+        lock (_gate)
+        {
+            // Keys typed during the check go in the same batch, so the text arrives in one step.
+            toSend.AddRange(_held);
+            _held.Clear();
+        }
+
         while (true)
         {
             try
             {
-                // Text keys replay at once. A shortcut (for example Ctrl+V) or a navigation key must wait for
-                // the clipboard restore, so that it does not paste the added text or move before the paste.
-                if (inserted && toSend.Exists(k => !k.IsKeyUp && k.Kind is KeyKind.Other or KeyKind.Navigation))
+                // After a paste, a held shortcut (for example Ctrl+V) or a navigation key must wait for the
+                // clipboard restore, so that it does not paste the added text or move before the paste.
+                // Text keys replay at once.
+                if (pasted && toSend.Exists(k => !k.IsKeyUp && k.Kind is KeyKind.Other or KeyKind.Navigation))
                 {
                     await _inserter.PendingRestore.ConfigureAwait(false);
                 }
 
-                await _sender.ReplayAsync(toSend).ConfigureAwait(false);
+                List<KeyStroke> batch = [.. prefix, .. toSend];
+                prefix = [];
+                await _sender.ReplayAsync(batch).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

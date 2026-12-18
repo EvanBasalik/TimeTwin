@@ -58,7 +58,7 @@ internal sealed class Fakes : IFeatureState, IForegroundApp, ICursorTextReader, 
     {
         lock (Log)
         {
-            Log.Add("replay:" + string.Concat(keys.Select(k => k.Character == '\0' ? '?' : k.Character)));
+            Log.Add("replay:" + string.Concat(keys.Where(k => !k.IsKeyUp).Select(k => k.Character == '\0' ? '?' : k.Character)));
         }
 
         return Task.CompletedTask;
@@ -156,7 +156,7 @@ public class TypedTimeControllerTests
         Assert.True(controller.OnKey(KeyStroke.Char(' ')));
         await controller.LastCheck;
 
-        Assert.Equal(["insert: (19:30 UTC)", "replay: "], fakes.Log);
+        Assert.Equal(["replay: (19:30 UTC) "], fakes.Log);
         Assert.Equal(" ", controller.BufferText);
     }
 
@@ -170,7 +170,7 @@ public class TypedTimeControllerTests
         Assert.True(controller.OnKey(KeyStroke.Char('\r')));
         await controller.LastCheck;
 
-        Assert.Equal(["insert: (19:30 UTC)", "replay:\r"], fakes.Log);
+        Assert.Equal(["replay: (19:30 UTC)\r"], fakes.Log);
         Assert.Equal(string.Empty, controller.BufferText);
     }
 
@@ -187,12 +187,12 @@ public class TypedTimeControllerTests
         Assert.False(controller.OnKey(KeyStroke.Of(KeyKind.Modifier)));
         await controller.LastCheck;
 
-        Assert.Equal(["insert: (19:00 UTC)", "replay:,", "replay:ok"], fakes.Log);
+        Assert.Equal(["replay: (19:00 UTC),ok"], fakes.Log);
         Assert.Equal(",ok", controller.BufferText);
     }
 
     [Fact]
-    public async Task HeldTextKeys_DoNotWaitForTheClipboardRestore()
+    public async Task TypedText_DoesNotWaitForAClipboardRestore()
     {
         var fakes = new Fakes { ReadDelay = TimeSpan.FromMilliseconds(50), RestorePending = true };
         var controller = Create(fakes);
@@ -200,27 +200,31 @@ public class TypedTimeControllerTests
 
         Assert.True(controller.OnKey(KeyStroke.Char(' ')));
         Assert.True(controller.OnKey(KeyStroke.Char('o')));
+        Assert.True(controller.OnKey(KeyStroke.Of(KeyKind.Other)));
         await controller.LastCheck.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(["insert: (19:00 UTC)", "replay: ", "replay:o"], fakes.Log);
+        Assert.Equal(["replay: (19:00 UTC) o?"], fakes.Log);
     }
 
     [Fact]
-    public async Task HeldShortcut_WaitsForTheClipboardRestore()
+    public void NearMatch_ThatDoesNotParse_PassesTheTriggerAtOnce()
     {
-        var fakes = new Fakes { ReadDelay = TimeSpan.FromMilliseconds(50), RestorePending = true };
+        var fakes = new Fakes();
         var controller = Create(fakes);
-        Type(controller, "2 PM ET");
+        Type(controller, "room 3 NASA");
 
-        Assert.True(controller.OnKey(KeyStroke.Char(' ')));
-        Assert.True(controller.OnKey(KeyStroke.Of(KeyKind.Other)));
-        await Task.Delay(200);
-        Assert.Equal(["insert: (19:00 UTC)", "replay: "], fakes.Log);
-
-        fakes.Restore.SetResult();
-        await controller.LastCheck.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(["insert: (19:00 UTC)", "replay: ", "replay:?"], fakes.Log);
+        Assert.False(controller.OnKey(KeyStroke.Char(' ')));
+        Assert.Empty(fakes.Log);
+        Assert.Equal("room 3 NASA ", controller.BufferText);
     }
+
+    [Theory]
+    [InlineData(" (19:00 UTC)", true)]
+    [InlineData(" (Tue 01:00 UTC)", true)]
+    [InlineData(" (19:00 UTC)\r\n", false)]
+    [InlineData("\t(19:00 UTC)", false)]
+    public void CanType_RejectsControlCharacters(string text, bool expected) =>
+        Assert.Equal(expected, TypedTimeController.CanType(text));
 
     [Fact]
     public async Task UiaShowsExistingUtc_NoInsert()
@@ -245,7 +249,7 @@ public class TypedTimeControllerTests
         Assert.True(controller.OnKey(KeyStroke.Char(' ')));
         await controller.LastCheck;
 
-        Assert.Equal("insert: (17:00 UTC)", fakes.Log[0]);
+        Assert.Equal("replay: (17:00 UTC) ", fakes.Log[0]);
     }
 
     [Fact]
@@ -278,7 +282,7 @@ public class TypedTimeControllerTests
         Assert.True(controller.OnKey(KeyStroke.Char(' ')));
         await controller.LastCheck;
 
-        Assert.Equal(["insert: (19:00 UTC)", "replay: "], fakes.Log);
+        Assert.Equal(["replay: (19:00 UTC) "], fakes.Log);
     }
 
     [Fact]
