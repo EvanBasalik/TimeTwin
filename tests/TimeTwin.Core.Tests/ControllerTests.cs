@@ -68,11 +68,11 @@ internal sealed class Fakes : IFeatureState, IForegroundApp, ICursorTextReader, 
         return Task.CompletedTask;
     }
 
-    public Task SelectWordsLeftAndCopyAsync(int words)
+    public Task<bool> SelectWordsLeftAndCopyAsync(int words)
     {
         Log.Add("select:" + words);
         Clipboard = new ClipboardSnapshot([new ClipboardFormat(13, "CF_UNICODETEXT", System.Text.Encoding.Unicode.GetBytes(SelectedText ?? string.Empty))]);
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
 
     public Task CollapseSelectionToEndAsync()

@@ -32,8 +32,11 @@ public interface IInputSender
     /// <summary>Sends a paste chord to the foreground app.</summary>
     Task SendPasteAsync(PasteChord chord);
 
-    /// <summary>Selects words to the left of the cursor (Ctrl+Shift+Left), then copies the selection.</summary>
-    Task SelectWordsLeftAndCopyAsync(int words);
+    /// <summary>
+    /// Selects words to the left of the cursor (Ctrl+Shift+Left), then copies the selection.
+    /// Returns false if the clipboard did not change in time, so that its text is not the selection.
+    /// </summary>
+    Task<bool> SelectWordsLeftAndCopyAsync(int words);
 
     /// <summary>Removes the selection and puts the cursor at its right end.</summary>
     Task CollapseSelectionToEndAsync();

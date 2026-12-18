@@ -74,6 +74,7 @@ public sealed class PasteController
     private async Task PasteAsync(PasteChord chord)
     {
         ClipboardSnapshot? original = null;
+        string? converted = null;
         var changed = false;
         try
         {
@@ -108,10 +109,20 @@ public sealed class PasteController
                 if (await CompletesWithin(transform, ReadBudget).ConfigureAwait(false))
                 {
                     var (snapshot, formats) = transform.Result;
-                    original = snapshot;
-                    if (formats is not null && _clipboard.Write(formats))
+                    if (formats is not null)
                     {
-                        changed = true;
+                        original = snapshot;
+                        if (_clipboard.Write(formats))
+                        {
+                            changed = true;
+                            converted = _clipboard.ReadText();
+                        }
+                        else
+                        {
+                            // A failed write can leave the clipboard empty. Put the original back before the paste.
+                            _diagnostics.Event("Could not write the converted text. The original text is pasted.");
+                            Restore(snapshot!);
+                        }
                     }
                 }
                 else
@@ -128,14 +139,9 @@ public sealed class PasteController
         try
         {
             await _sender.SendPasteAsync(chord).ConfigureAwait(false);
-            if (changed && original is not null)
+            if (changed)
             {
                 _feedback.Changed("Added UTC time");
-                await Task.Delay(RestoreDelay).ConfigureAwait(false);
-                if (!_clipboard.Write(original.Formats))
-                {
-                    _diagnostics.Event("Could not restore the clipboard.");
-                }
             }
         }
         catch (Exception ex)
@@ -144,7 +150,41 @@ public sealed class PasteController
         }
         finally
         {
-            Volatile.Write(ref _busy, 0);
+            try
+            {
+                if (changed && original is not null)
+                {
+                    await Task.Delay(RestoreDelay).ConfigureAwait(false);
+
+                    // The user can copy something new during the delay. Then that copy stays on the clipboard.
+                    // If the text cannot be read (for example, the clipboard is locked), restore as before.
+                    var current = _clipboard.ReadText();
+                    if (current is null || converted is null || current == converted)
+                    {
+                        Restore(original);
+                    }
+                    else
+                    {
+                        _diagnostics.Event("The clipboard changed after the paste. TimeTwin does not restore it.");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.Error("Could not restore the clipboard.", ex);
+            }
+            finally
+            {
+                Volatile.Write(ref _busy, 0);
+            }
+        }
+    }
+
+    private void Restore(ClipboardSnapshot original)
+    {
+        if (!_clipboard.Write(original.Formats))
+        {
+            _diagnostics.Event("Could not restore the clipboard.");
         }
     }
 

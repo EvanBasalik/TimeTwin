@@ -43,16 +43,23 @@ public static class CfHtml
             }
         }
 
-        if (!TryOffset(values, "StartFragment", out var startFragment) || !TryOffset(values, "EndFragment", out var endFragment))
+        if (!values.ContainsKey("Version") ||
+            !TryOffset(values, "StartHTML", out var startHtml) || !TryOffset(values, "EndHTML", out var endHtml) ||
+            !TryOffset(values, "StartFragment", out var startFragment) || !TryOffset(values, "EndFragment", out var endFragment))
         {
             return null;
         }
 
-        var startHtml = TryOffset(values, "StartHTML", out var sh) && sh >= 0 ? sh : headerEnd;
-        var endHtml = TryOffset(values, "EndHTML", out var eh) && eh >= 0 ? eh : data.Length;
-        endHtml = Math.Min(endHtml, data.Length);
+        // -1 means that the data has no context around the fragment.
+        if (startHtml < 0)
+        {
+            startHtml = headerEnd;
+        }
 
-        if (startHtml < 0 || startHtml > startFragment || startFragment > endFragment || endFragment > endHtml)
+        endHtml = endHtml < 0 ? data.Length : Math.Min(endHtml, data.Length);
+
+        if (startHtml > startFragment || startFragment > endFragment || endFragment > endHtml ||
+            !IsCharStart(data, startHtml) || !IsCharStart(data, startFragment) || !IsCharStart(data, endFragment) || !IsCharStart(data, endHtml))
         {
             return null;
         }
@@ -64,6 +71,8 @@ public static class CfHtml
 
         return new Parsed(before + fragment + after, before.Length, before.Length + fragment.Length, sourceUrl);
     }
+
+    private static bool IsCharStart(ReadOnlySpan<byte> data, int offset) => offset >= data.Length || (data[offset] & 0xC0) != 0x80;
 
     /// <summary>Builds CF_HTML bytes with a new header. The result ends with a NUL byte.</summary>
     public static byte[] Build(string body, int fragmentStart, int fragmentEnd, string? sourceUrl)

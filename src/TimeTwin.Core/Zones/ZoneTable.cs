@@ -74,7 +74,9 @@ public sealed class ZoneTable
             TimeZoneInfo? zone;
             try
             {
-                zone = TimeZoneInfo.FindSystemTimeZoneById(ianaId);
+                zone = TryParseOffsetId(ianaId, out var offset)
+                    ? TimeZoneInfo.CreateCustomTimeZone(ianaId, offset, ianaId, ianaId)
+                    : TimeZoneInfo.FindSystemTimeZoneById(ianaId);
             }
             catch (TimeZoneNotFoundException)
             {
@@ -88,6 +90,25 @@ public sealed class ZoneTable
             _zoneCache[ianaId] = zone;
             return zone;
         }
+    }
+
+    /// <summary>Makes the ID of a fixed offset that is not a whole hour, for example <c>UTC+05:30</c>.</summary>
+    public static string OffsetId(int minutes) =>
+        $"UTC{(minutes < 0 ? '-' : '+')}{Math.Abs(minutes) / 60:00}:{Math.Abs(minutes) % 60:00}";
+
+    private static bool TryParseOffsetId(string id, out TimeSpan offset)
+    {
+        offset = default;
+        if (id.Length != 9 || !id.StartsWith("UTC", StringComparison.Ordinal) || id[3] is not ('+' or '-') || id[6] != ':' ||
+            !int.TryParse(id.AsSpan(4, 2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var hours) ||
+            !int.TryParse(id.AsSpan(7, 2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var minutes) ||
+            minutes > 59 || hours * 60 + minutes > 14 * 60)
+        {
+            return false;
+        }
+
+        offset = TimeSpan.FromMinutes((id[3] == '-' ? -1 : 1) * (hours * 60 + minutes));
+        return true;
     }
 
     /// <summary>

@@ -122,7 +122,7 @@ public sealed class InputSender : IInputSender
         return Task.CompletedTask;
     }
 
-    public async Task SelectWordsLeftAndCopyAsync(int words)
+    public async Task<bool> SelectWordsLeftAndCopyAsync(int words)
     {
         var sequence = Win32.GetClipboardSequenceNumber();
         var inputs = new List<Win32.INPUT>
@@ -145,6 +145,8 @@ public sealed class InputSender : IInputSender
         {
             await Task.Delay(10).ConfigureAwait(false);
         }
+
+        return Win32.GetClipboardSequenceNumber() != sequence;
     }
 
     public Task CollapseSelectionToEndAsync()

@@ -26,6 +26,9 @@ public sealed class TypedTimeController
     private readonly List<KeyStroke> _held = [];
     private bool _pending;
 
+    // Reset adds one. A check that started in an earlier generation must not insert text.
+    private int _generation;
+
     public TypedTimeController(
         Func<TimeTwinEngine> engine,
         Func<ConversionOptions> options,
@@ -74,6 +77,7 @@ public sealed class TypedTimeController
         lock (_gate)
         {
             _buffer.Clear();
+            _generation++;
         }
     }
 
@@ -138,11 +142,26 @@ public sealed class TypedTimeController
 
         _pending = true;
         _held.Clear();
-        LastCheck = Task.Run(() => CompleteAsync(text, trigger));
+        var generation = _generation;
+        LastCheck = Task.Run(() => CompleteAsync(text, trigger, generation));
         return true;
     }
 
-    private async Task CompleteAsync(string bufferText, KeyStroke trigger)
+    /// <summary>True if the check can still insert text: no reset, pause, or focus change happened.</summary>
+    private bool StillValid(int generation)
+    {
+        lock (_gate)
+        {
+            if (generation != _generation)
+            {
+                return false;
+            }
+        }
+
+        return !_features.IsPaused && _features.TypedDetectionEnabled && _features.IsAllowlisted(_foreground.ProcessName);
+    }
+
+    private async Task CompleteAsync(string bufferText, KeyStroke trigger, int generation)
     {
         string? suffix = null;
         try
@@ -158,6 +177,12 @@ public sealed class TypedTimeController
             {
                 _diagnostics.Event("Typed-time check took too long. The trigger key goes through unchanged.");
                 ObserveLate(check);
+            }
+
+            if (suffix is not null && !StillValid(generation))
+            {
+                _diagnostics.Event("The focus or the settings changed during the typed-time check. No text is added.");
+                suffix = null;
             }
 
             if (suffix is not null)

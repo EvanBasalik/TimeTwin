@@ -76,7 +76,7 @@ public sealed class ClipboardTransformer : IClipboardTransformer
             else if (Is(format, ClipboardFormatPolicy.Html))
             {
                 var html = TryRewrite(() => CfHtml.RewriteFragment(format.Data, fragment => HtmlTextRewriter.Rewrite(fragment, findInsertions)));
-                if (html is not null)
+                if (Changed(format.Data, html))
                 {
                     result.Add(format with { Data = html });
                 }
@@ -84,7 +84,7 @@ public sealed class ClipboardTransformer : IClipboardTransformer
             else if (Is(format, ClipboardFormatPolicy.Rtf) || Is(format, ClipboardFormatPolicy.RtfWithoutObjects))
             {
                 var rtf = TryRewrite(() => RewriteRtf(format.Data, findInsertions));
-                if (rtf is not null)
+                if (Changed(format.Data, rtf))
                 {
                     result.Add(format with { Data = rtf });
                 }
@@ -114,8 +114,12 @@ public sealed class ClipboardTransformer : IClipboardTransformer
     {
         var length = Array.IndexOf(data, (byte)0);
         var rtf = Encoding.Latin1.GetString(data, 0, length >= 0 ? length : data.Length);
-        return Encoding.Latin1.GetBytes(RtfTextRewriter.Rewrite(rtf, findInsertions) + "\0");
+        var changed = RtfTextRewriter.Rewrite(rtf, findInsertions);
+        return string.Equals(changed, rtf, StringComparison.Ordinal) ? data : Encoding.Latin1.GetBytes(changed + "\0");
     }
+
+    // A rich format that the rewrite did not change does not hold the time, so it does not match the new text.
+    private static bool Changed(byte[] before, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] byte[]? after) => after is not null && !after.AsSpan().SequenceEqual(before);
 
     // The app drops a format that it cannot update, so that the paste never shows the old time.
     private static byte[]? TryRewrite(Func<byte[]?> rewrite)

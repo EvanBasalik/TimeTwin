@@ -227,7 +227,7 @@ public static class RtfTextRewriter
                     if (i + 2 < rtf.Length &&
                         byte.TryParse(rtf.AsSpan(i + 1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
                     {
-                        emit(b < 0x80 ? (char)b : (char)Encoding.Latin1.GetChars([b])[0], i + 3);
+                        emit(FromWindows1252(b), i + 3);
                         return i + 3;
                     }
 
@@ -329,4 +329,11 @@ public static class RtfTextRewriter
         pending = 0;
         return i;
     }
+
+    // RTF \'hh bytes use the ANSI code page. Windows-1252 is the default and differs from Latin-1 only at 0x80-0x9F.
+    private const string Windows1252High =
+        "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F" +
+        "\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178";
+
+    private static char FromWindows1252(byte b) => b is >= 0x80 and <= 0x9F ? Windows1252High[b - 0x80] : (char)b;
 }

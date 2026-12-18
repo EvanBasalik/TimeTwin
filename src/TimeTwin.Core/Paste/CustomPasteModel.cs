@@ -3,6 +3,7 @@ using TimeTwin.Core.Conversion;
 using TimeTwin.Core.Formatting;
 using TimeTwin.Core.Parsing;
 using TimeTwin.Core.Services;
+using TimeTwin.Core.Zones;
 
 namespace TimeTwin.Core.Paste;
 
@@ -170,9 +171,11 @@ public sealed class CustomPasteModel
         match.Zone switch
         {
             SourceZone.Named named => named.Entry.IanaId,
-            SourceZone.Offset { Minutes: var m } when m % 60 == 0 => m == 0
+            SourceZone.Offset { Minutes: var m } => m == 0
                 ? UtcZoneId
-                : $"Etc/GMT{(m > 0 ? "-" : "+")}{Math.Abs(m / 60).ToString(CultureInfo.InvariantCulture)}",
+                : m % 60 == 0
+                    ? $"Etc/GMT{(m > 0 ? "-" : "+")}{Math.Abs(m / 60).ToString(CultureInfo.InvariantCulture)}"
+                    : ZoneTable.OffsetId(m),
             _ => null,
         };
 }

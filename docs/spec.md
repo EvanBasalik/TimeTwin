@@ -110,6 +110,9 @@ Rules:
 - A time without a zone stays unchanged. The app does not guess the zone.
 - A numeric date such as `12/11` uses the date order from the OS locale. A setting can override this order.
 - For a time range, convert both ends: `2-3pm ET (19:00-20:00 UTC)`.
+- A UTC offset can be from -14:00 to +14:00, with minutes from 00 to 59. Text with a different offset, for example `UTC+14:30` or `GMT+5:60`, stays unchanged.
+- Only ASCII digits and the ASCII colon are in scope. Full-width digits, Arabic-Indic digits, and a full-width colon stay unchanged.
+- The app does not add a second UTC time. The check for an existing UTC time ignores case, so `19:00 utc` counts.
 
 ## 5. Date inference
 
@@ -182,7 +185,7 @@ A template sets the format of the added text. The user selects one template as t
 | Slash | `{original} / {utc} UTC{offset}` | `2:30 PM ET / 19:30 UTC` |
 
 - The UTC time always uses the 24-hour format.
-- The user can add a custom template in the settings file.
+- The user can add a custom template in the settings file. A custom template must start with `{original}` and can use only the placeholders `{utc}`, `{utcIso}`, `{offset}`, and `{others}`. If a template is not valid, the app uses the Brackets template.
 
 ## 10. Time zones
 
@@ -218,7 +221,11 @@ The tray icon has three states: active, paused, and error.
 - Store settings in `%APPDATA%\TimeTwin\settings.json`.
 - The settings window has Export and Import buttons, to move settings to a different device.
 - Settings include the home zone, the allowlist, hotkeys, the default template, the dialog's target zones, the abbreviation table, and the update check.
-- If the file is not valid, the app uses the defaults, keeps a backup of the bad file, and shows a tray notification.
+- If the file is not valid, the app uses the defaults, keeps a backup of the bad file, and shows a tray notification. A file with a duplicate property name is not valid.
+- To open the settings window, use the tray menu, or start TimeTwin again. A second start does not start a second copy. It opens the settings window of the running copy.
+- **Hotkey editor:** Each hotkey shows its keys as key caps, with an edit (pencil) button. The edit button opens a dialog. The user pushes the new key combination, and the dialog shows it as key caps. The dialog accepts the Win key. Save keeps the new combination, Reset sets the default, and Cancel closes the dialog without a change. Enter, Esc, and Tab without a modifier operate the dialog and do not record.
+- **Allowlist editor:** The allowlist shows one process name in each row. The user can select a row and remove it, or type a name and add it. "Select running apps…" opens a list of the processes that run in the user session now. The user selects one or more processes, and the app adds their executable names.
+- An empty allowlist entry does not match a process.
 
 ## 14. Accessibility
 

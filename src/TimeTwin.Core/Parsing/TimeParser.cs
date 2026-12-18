@@ -266,7 +266,7 @@ public sealed class TimeParser
                 minutes = int.Parse(digits[^2..], CultureInfo.InvariantCulture);
             }
 
-            if (hours > 14 || minutes > 59)
+            if (minutes > 59 || (hours * 60) + minutes > 14 * 60)
             {
                 return false;
             }
@@ -351,7 +351,7 @@ public sealed class TimeParser
 
         var zone = new StringBuilder();
         zone.Append(Sp).Append("{0,2}(?<zone>");
-        zone.Append("(?:UTC|GMT)(?<off>[+\\-\\u2212]\\d{1,2}(?::?[0-5]\\d)?)");
+        zone.Append("(?:UTC|GMT)(?<off>[+\\-\\u2212]\\d{1,2}(?::?\\d\\d)?)(?![:\\d])");
         if (abbreviations.Count > 0)
         {
             zone.Append("|(?<abbr>").Append(string.Join('|', abbreviations)).Append(')');

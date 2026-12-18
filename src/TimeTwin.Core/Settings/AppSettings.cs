@@ -70,10 +70,10 @@ public sealed record AppSettings
         Abbreviations.Count == 0
             ? ZoneTable.Default
             : new ZoneTable(ZoneTable.DefaultEntries.Concat(
-                Abbreviations.Select(a => new ZoneAbbreviation(a.Abbreviation ?? string.Empty, a.IanaId ?? string.Empty, a.FixedOffsetMinutes))));
+                Abbreviations.Where(a => a is not null).Select(a => new ZoneAbbreviation(a.Abbreviation ?? string.Empty, a.IanaId ?? string.Empty, a.FixedOffsetMinutes))));
 
     public bool IsAllowlisted(string? processName) =>
-        processName is not null && Allowlist.Any(a => string.Equals(a, processName, StringComparison.OrdinalIgnoreCase));
+        !string.IsNullOrWhiteSpace(processName) && Allowlist.Any(a => string.Equals(a?.Trim(), processName.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
 [JsonSourceGenerationOptions(
@@ -118,7 +118,7 @@ public sealed class SettingsStore(string path)
     {
         // The source generator sets init properties like constructor arguments, so a missing
         // property would get null or false. Merge the file over the defaults to prevent this.
-        var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+        var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, AllowDuplicateProperties = false };
         var file = JsonNode.Parse(json, documentOptions: options) as JsonObject
             ?? throw new JsonException("The settings file must hold a JSON object.");
         var merged = JsonNode.Parse(Serialize(new AppSettings()))!.AsObject();

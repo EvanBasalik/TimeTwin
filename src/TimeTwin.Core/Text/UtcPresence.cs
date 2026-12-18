@@ -23,7 +23,7 @@ public static partial class UtcPresence
 
     [GeneratedRegex(
         @"^[ \t\u00A0\u202F]*(?:[(\[]|/|-|\u2013|\u2014)?[ \t\u00A0\u202F]*(?:\d{4}-\d{2}-\d{2}T)?\d{1,2}:\d{2}(?:Z\b|(?:[ \t\u00A0\u202F]*[-\u2013/][ \t\u00A0\u202F]*(?:\d{4}-\d{2}-\d{2}T)?\d{1,2}:\d{2})?(?:Z\b|[ \t\u00A0\u202F]*UTC\b))",
-        RegexOptions.CultureInvariant,
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase,
         matchTimeoutMilliseconds: 100)]
     private static partial Regex Pattern();
 }

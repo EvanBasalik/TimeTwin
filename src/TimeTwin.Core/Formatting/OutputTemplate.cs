@@ -23,7 +23,52 @@ public sealed record OutputTemplate(string Name, string Pattern)
 
     public static IReadOnlyList<OutputTemplate> BuiltIn { get; } = [Brackets, Zulu, Iso8601, Slash];
 
-    public bool IsValid => Pattern.StartsWith(OriginalToken, StringComparison.Ordinal) && Pattern.Length > OriginalToken.Length;
+    /// <summary>
+    /// True if the pattern starts with <c>{original}</c>, adds text after it, and uses only known placeholders.
+    /// </summary>
+    public bool IsValid =>
+        Pattern is not null &&
+        Pattern.StartsWith(OriginalToken, StringComparison.Ordinal) &&
+        Pattern.Length > OriginalToken.Length &&
+        OnlyKnownPlaceholders(Pattern.AsSpan(OriginalToken.Length));
+
+    private static readonly string[] Placeholders = ["{utcIso}", "{utc}", "{offset}", "{others}"];
+
+    private static bool OnlyKnownPlaceholders(ReadOnlySpan<char> body)
+    {
+        while (!body.IsEmpty)
+        {
+            var open = body.IndexOfAny('{', '}');
+            if (open < 0)
+            {
+                return true;
+            }
+
+            if (body[open] == '}')
+            {
+                return false;
+            }
+
+            body = body[open..];
+            var known = false;
+            foreach (var token in Placeholders)
+            {
+                if (body.StartsWith(token, StringComparison.Ordinal))
+                {
+                    body = body[token.Length..];
+                    known = true;
+                    break;
+                }
+            }
+
+            if (!known)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>Finds a template by name in the built-in and custom lists. Falls back to <see cref="Brackets"/>.</summary>
     public static OutputTemplate Find(string? name, IEnumerable<OutputTemplate>? custom = null)

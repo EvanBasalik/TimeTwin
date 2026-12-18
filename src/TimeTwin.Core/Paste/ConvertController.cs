@@ -1,4 +1,5 @@
 using TimeTwin.Core.Services;
+using TimeTwin.Core.Text;
 using TimeTwin.Core.Typing;
 
 namespace TimeTwin.Core.Paste;
@@ -40,7 +41,7 @@ public sealed class ConvertController(
         if (cursor is not null)
         {
             var suffix = SuffixFor(currentEngine, cursor.Before, currentOptions);
-            if (suffix is null)
+            if (suffix is null || UtcPresence.FollowsMatch(cursor.Before + cursor.After, cursor.Before.Length))
             {
                 return false;
             }
@@ -50,17 +51,33 @@ public sealed class ConvertController(
         }
 
         // Fallback: select the words before the cursor and copy them.
+        // Without a copy of the original clipboard, the copy would destroy it. So stop.
         var original = clipboard.Read();
-        string? selected;
+        if (original is null)
+        {
+            _diagnostics.Event("The clipboard is not available. The convert hotkey did nothing.");
+            return false;
+        }
+
+        string? selected = null;
         try
         {
-            await sender.SelectWordsLeftAndCopyAsync(FallbackWords).ConfigureAwait(false);
-            selected = clipboard.ReadText();
-            await sender.CollapseSelectionToEndAsync().ConfigureAwait(false);
+            if (await sender.SelectWordsLeftAndCopyAsync(FallbackWords).ConfigureAwait(false))
+            {
+                selected = clipboard.ReadText();
+            }
+            else
+            {
+                _diagnostics.Event("The copy did not change the clipboard. The convert hotkey did nothing.");
+            }
         }
         finally
         {
-            if (original is not null)
+            try
+            {
+                await sender.CollapseSelectionToEndAsync().ConfigureAwait(false);
+            }
+            finally
             {
                 clipboard.Write(original.Formats);
             }
