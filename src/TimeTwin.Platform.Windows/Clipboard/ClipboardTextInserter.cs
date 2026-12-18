@@ -1,9 +1,11 @@
 using TimeTwin.Core.Services;
+using TimeTwin.Core.Typing;
+using TimeTwin.Platform.Windows.Input;
 
 namespace TimeTwin.Platform.Windows.Clipboard;
 
 /// <summary>
-/// Inserts text through the clipboard, so that one Ctrl+Z removes it (spec section 3.1). Then it
+/// Inserts text through the clipboard (spec section 3.1). Leading spaces are typed as keys first. Then it
 /// restores the clipboard, but only if no other app wrote the clipboard in the meantime.
 /// </summary>
 public sealed class ClipboardTextInserter(IClipboardService clipboard, IInputSender sender, IDiagnostics? diagnostics = null) : ITextInserter
@@ -14,6 +16,26 @@ public sealed class ClipboardTextInserter(IClipboardService clipboard, IInputSen
 
     public async Task InsertAsync(string text, CancellationToken cancellationToken = default)
     {
+        // Some editors (for example Word with smart paste, and Teams) drop leading spaces from pasted text.
+        // Thus the app types the leading spaces as keys and pastes only the rest.
+        var spaces = text.Length - text.TrimStart(' ').Length;
+        if (spaces > 0)
+        {
+            var keys = new List<KeyStroke>(spaces * 2);
+            for (var i = 0; i < spaces; i++)
+            {
+                keys.Add(new KeyStroke(KeyKind.Character, ' ', KeyClassifier.VkPacket, ' ', IsKeyUp: false, IsExtended: false));
+                keys.Add(new KeyStroke(KeyKind.Character, ' ', KeyClassifier.VkPacket, ' ', IsKeyUp: true, IsExtended: false));
+            }
+
+            await sender.ReplayAsync(keys).ConfigureAwait(false);
+            text = text[spaces..];
+            if (text.Length == 0)
+            {
+                return;
+            }
+        }
+
         var original = clipboard.Read();
         if (!clipboard.WriteText(text))
         {

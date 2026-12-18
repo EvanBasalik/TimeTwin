@@ -19,7 +19,7 @@ public sealed record CursorText(string Before, string After);
 /// <summary>Inserts plain text at the cursor of the foreground app.</summary>
 public interface ITextInserter
 {
-    /// <summary>Inserts text through the clipboard, so that one Ctrl+Z removes it. Restores the clipboard after.</summary>
+    /// <summary>Inserts text through the clipboard. Leading spaces are typed as keys. Restores the clipboard after.</summary>
     Task InsertAsync(string text, CancellationToken cancellationToken = default);
 }
 

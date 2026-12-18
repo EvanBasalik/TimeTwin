@@ -75,7 +75,7 @@ The app also adds the UTC time when the user types a time and zone in an allowli
 Rules:
 
 - The default behavior is automatic insert, with no prompt.
-- Insert the added text through the clipboard, with the same clipboard rules as section 3. One `Ctrl+Z` then removes the added text.
+- Insert the added text through the clipboard, with the same clipboard rules as section 3. Some editors, for example Word and Teams, remove a space at the start of pasted text. Thus the app types the leading space as a key, then pastes the rest. Two `Ctrl+Z` presses then remove the added text.
 - For `Enter`, the app holds the key, inserts the text, and then sends `Enter`. In Teams and new Outlook, `Enter` can send the message. The UTC text must arrive first.
 - If the check takes more than 150 ms, let the trigger key through and do not insert text.
 - The buffer is out of sync after a mouse click, an arrow key, `Home`, `End`, `Page Up`, `Page Down`, or a focus change. Clear the buffer on each of these events.
@@ -104,6 +104,7 @@ The parser accepts these forms. Text that does not match stays unchanged.
 | Date, time, and zone | `Dec 18 9:30 AM ET`, `18 Dec 2026 14:00 CET`, `2026-12-18 14:00 ET` |
 | Time range and zone | `2-3pm ET`, `14:00–15:30 CET` |
 | UTC offset | `14:00 UTC-5`, `2pm GMT+1` |
+| Time and zone name | `2 pm Eastern`, `2pm eastern time`, `9am Pacific Standard Time`, `14:00 Central European Time` |
 
 Rules:
 
@@ -193,6 +194,7 @@ A template sets the format of the added text. The user selects one template as t
 - The home zone comes from the OS by default. The user can change it.
 - Abbreviations map to IANA IDs through a configurable table. Default entries: ET, EST, EDT, CT, CST, CDT, MT, MST, MDT, PT, PST, PDT, GMT, BST, CET, CEST, IST.
 - Some abbreviations have more than one meaning. CST can mean US Central or China Standard Time. IST can mean India or Irish Standard Time. The table sets one meaning for each abbreviation.
+- Zone names are also accepted: Eastern, Central, Mountain, and Pacific, each alone or with `Time`, `Standard Time`, or `Daylight Time`. Also Greenwich Mean Time, British Summer Time, Central European Time, Central European Summer Time, and India Standard Time. Names ignore case. A name acts the same as its abbreviation, for example `Eastern` as `ET`.
 - If the user writes `EST` in summer, treat it as `America/New_York` and apply DST. A setting can make the app use a fixed offset instead.
 - Support zones with 30-minute and 45-minute offsets, for example India (+5:30) and Nepal (+5:45).
 

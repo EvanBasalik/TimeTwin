@@ -20,6 +20,24 @@ public class ConversionTests
         Assert.Equal(expected, TestEngine.Transform(input));
 
     [Theory]
+    [InlineData("at 2 pm Eastern", "at 2 pm Eastern (19:00 UTC)")]
+    [InlineData("at 2pm eastern.", "at 2pm eastern (19:00 UTC).")]
+    [InlineData("at 2 PM Eastern Time", "at 2 PM Eastern Time (19:00 UTC)")]
+    [InlineData("at 9am Pacific", "at 9am Pacific (17:00 UTC)")]
+    [InlineData("at 9am Pacific Standard Time", "at 9am Pacific Standard Time (17:00 UTC)")]
+    [InlineData("at 14:30 Central European Time", "at 14:30 Central European Time (13:30 UTC)")]
+    [InlineData("at 8:00 Central", "at 8:00 Central (14:00 UTC)")]
+    [InlineData("at 2 pm Easterners", "at 2 pm Easterners")]
+    public void ZoneNames(string input, string expected) =>
+        Assert.Equal(expected, TestEngine.Transform(input));
+
+    [Fact]
+    public void ZoneName_ActsLikeItsAbbreviation() =>
+        Assert.Equal(
+            TestEngine.Transform("at 9am PDT").Replace("PDT", "Pacific Daylight Time", StringComparison.Ordinal),
+            TestEngine.Transform("at 9am Pacific Daylight Time"));
+
+    [Theory]
     [InlineData("2-3pm ET", "2-3pm ET (19:00-20:00 UTC)")]
     [InlineData("2:00 PM \u2013 3:30 PM ET", "2:00 PM \u2013 3:30 PM ET (19:00-20:30 UTC)")]
     [InlineData("11-1pm ET", "11-1pm ET (16:00-18:00 UTC)")]

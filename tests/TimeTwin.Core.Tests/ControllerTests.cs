@@ -309,6 +309,10 @@ public class TypedTimeControllerTests
     [InlineData("hello ET", false)]
     [InlineData("2 PM", false)]
     [InlineData("2 PM et", false)]
+    [InlineData("at 2 pm Eastern", true)]
+    [InlineData("at 2pm pacific time", true)]
+    [InlineData("the Eastern", false)]
+    [InlineData("2 pm Northeastern", false)]
     public void QuickCheck(string text, bool expected) =>
         Assert.Equal(expected, Parsing.TimeParser.MightEndWithTimeAndZone(text));
 }

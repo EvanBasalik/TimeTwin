@@ -42,6 +42,11 @@ public sealed class TimeParser
     /// </summary>
     public static bool MightEndWithTimeAndZone(ReadOnlySpan<char> text)
     {
+        if (EndsWithZoneName(text) && text.IndexOfAnyInRange('0', '9') >= 0)
+        {
+            return true;
+        }
+
         var end = text.Length;
         while (end > 0 && (char.IsAsciiDigit(text[end - 1]) || text[end - 1] is ':' or '+' or '-' or '\u2212'))
         {
@@ -281,6 +286,12 @@ public sealed class TimeParser
             return true;
         }
 
+        if (m.Groups["name"].Success && ZoneTable.TryGetName(m.Groups["name"].Value, out var named))
+        {
+            zone = new SourceZone.Named(named);
+            return true;
+        }
+
         if (_zones.TryGet(m.Groups["abbr"].Value, out var entry))
         {
             zone = new SourceZone.Named(entry);
@@ -357,9 +368,33 @@ public sealed class TimeParser
             zone.Append("|(?<abbr>").Append(string.Join('|', abbreviations)).Append(')');
         }
 
+        zone.Append("|(?<name>(?i:").Append(string.Join('|', ZoneNamePatterns())).Append("))");
         zone.Append("|(?<utc>UTC|Z)");
         zone.Append(")(?![\\w])");
 
         return "(?<![\\w:./+\\-\\u2212])" + prefix + "(?:" + rangeStart + ")?" + time + zone;
+    }
+
+    private static IEnumerable<string> ZoneNamePatterns() =>
+        ZoneTable.Names
+            .Select(n => n.Abbreviation)
+            .OrderByDescending(n => n.Length)
+            .ThenBy(n => n, StringComparer.Ordinal)
+            .Select(n => string.Join(Sp + "+", n.Split(' ').Select(Regex.Escape)));
+
+    private static bool EndsWithZoneName(ReadOnlySpan<char> text)
+    {
+        foreach (var name in ZoneTable.Names)
+        {
+            var n = name.Abbreviation;
+            if (text.Length > n.Length &&
+                text.EndsWith(n, StringComparison.OrdinalIgnoreCase) &&
+                !char.IsLetterOrDigit(text[^(n.Length + 1)]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

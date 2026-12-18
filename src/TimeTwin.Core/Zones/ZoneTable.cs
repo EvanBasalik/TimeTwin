@@ -28,6 +28,52 @@ public sealed class ZoneTable
         new("IST", "Asia/Kolkata", 330),
     ];
 
+    /// <summary>
+    /// Zone names, for example <c>Eastern</c> or <c>Pacific Time</c>. Matching is not case-sensitive,
+    /// and one or more spaces can separate the words.
+    /// </summary>
+    public static IReadOnlyList<ZoneAbbreviation> Names { get; } =
+    [
+        new("Eastern Standard Time", "America/New_York", -300),
+        new("Eastern Daylight Time", "America/New_York", -240),
+        new("Eastern Time", "America/New_York", null),
+        new("Eastern", "America/New_York", null),
+        new("Central Standard Time", "America/Chicago", -360),
+        new("Central Daylight Time", "America/Chicago", -300),
+        new("Central Time", "America/Chicago", null),
+        new("Central", "America/Chicago", null),
+        new("Mountain Standard Time", "America/Denver", -420),
+        new("Mountain Daylight Time", "America/Denver", -360),
+        new("Mountain Time", "America/Denver", null),
+        new("Mountain", "America/Denver", null),
+        new("Pacific Standard Time", "America/Los_Angeles", -480),
+        new("Pacific Daylight Time", "America/Los_Angeles", -420),
+        new("Pacific Time", "America/Los_Angeles", null),
+        new("Pacific", "America/Los_Angeles", null),
+        new("Greenwich Mean Time", "Etc/GMT", 0),
+        new("British Summer Time", "Europe/London", 60),
+        new("Central European Summer Time", "Europe/Berlin", 120),
+        new("Central European Time", "Europe/Berlin", 60),
+        new("India Standard Time", "Asia/Kolkata", 330),
+    ];
+
+    /// <summary>Finds a zone name. Case and the spaces between words do not matter.</summary>
+    public static bool TryGetName(string text, out ZoneAbbreviation entry)
+    {
+        var normal = string.Join(' ', text.Split([' ', '\t', '\u00A0', '\u202F'], StringSplitOptions.RemoveEmptyEntries));
+        foreach (var name in Names)
+        {
+            if (string.Equals(name.Abbreviation, normal, StringComparison.OrdinalIgnoreCase))
+            {
+                entry = name;
+                return true;
+            }
+        }
+
+        entry = null!;
+        return false;
+    }
+
     private readonly FrozenDictionary<string, ZoneAbbreviation> _byAbbreviation;
     private readonly Dictionary<string, TimeZoneInfo?> _zoneCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _cacheLock = new();
